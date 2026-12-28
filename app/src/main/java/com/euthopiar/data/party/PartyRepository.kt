@@ -220,6 +220,9 @@ object PartyRepository {
             val party = _state.value.party ?: return@launch
             if (!party.isHost || !party.sharing) return@launch
             broadcastStream(shareable)
+            if (shareable != null) {
+                runCatching { PartyApi.update(party.id, currentIdentity().deviceId, null, null, currentAccessToken(), stream = shareable) }
+            }
         }
     }
 
@@ -318,6 +321,13 @@ object PartyRepository {
             onConnected = { connected ->
                 scope.launch {
                     _state.update { st -> st.copy(party = st.party?.copy(connected = connected)) }
+                    if (connected) {
+                        val currentParty = _state.value.party
+                        val stream = _sharedStream.value
+                        if (currentParty?.isHost == true && currentParty.sharing && stream != null) {
+                            broadcastStream(stream)
+                        }
+                    }
                 }
             },
         )

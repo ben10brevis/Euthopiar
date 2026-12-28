@@ -204,7 +204,8 @@ CREATE OR REPLACE FUNCTION public.watch_party_update(
     p_party_id UUID,
     p_device_id TEXT,
     p_media JSONB DEFAULT NULL,
-    p_playback JSONB DEFAULT NULL
+    p_playback JSONB DEFAULT NULL,
+    p_stream JSONB DEFAULT NULL
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -214,6 +215,7 @@ BEGIN
     UPDATE public.watch_parties
     SET media = COALESCE(p_media, media),
         playback = COALESCE(p_playback, playback),
+        stream = COALESCE(p_stream, stream),
         updated_at = NOW()
     WHERE id = p_party_id AND ended_at IS NULL;
     RETURN public._watch_party_snapshot(p_party_id, p_device_id);

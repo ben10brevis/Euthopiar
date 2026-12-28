@@ -109,6 +109,7 @@ internal object PartyApi {
         media: PartyMedia?,
         playback: PartyPlayback?,
         accessToken: String?,
+        stream: PartyStream? = null,
     ): PartySnapshotDto = callRpc(
         "watch_party_update",
         buildJsonObject {
@@ -116,6 +117,7 @@ internal object PartyApi {
             put("p_device_id", deviceId)
             media?.let { put("p_media", partyJson.encodeToJsonElement(it)) }
             playback?.let { put("p_playback", partyJson.encodeToJsonElement(it)) }
+            stream?.let { put("p_stream", partyJson.encodeToJsonElement(it)) }
         },
         accessToken,
         PartySnapshotDto.serializer(),
