@@ -51,7 +51,12 @@ private val Context.giftsDataStore: DataStore<Preferences> by preferencesDataSto
     corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
 )
 
-val LocalEntitlements = staticCompositionLocalOf { EntitlementSnapshot.EMPTY }
+internal fun defaultFreeEntitlements(): EntitlementSnapshot = EntitlementSnapshot(
+    unlockedFeatures = setOf(EntitlementSnapshot.ALL_COSMETICS_ACCESS_FEATURE),
+    cosmeticsBySlot = PixelArtCatalog.allBundledCosmeticDescriptors(),
+)
+
+val LocalEntitlements = staticCompositionLocalOf { defaultFreeEntitlements() }
 
 object FeatureGate {
     fun isEnabled(snapshot: EntitlementSnapshot, featureKey: String): Boolean =
@@ -97,7 +102,7 @@ class GiftManager private constructor(private val context: Context) {
         json = json,
     )
 
-    private val _entitlements = MutableStateFlow(EntitlementSnapshot.EMPTY)
+    private val _entitlements = MutableStateFlow(defaultFreeEntitlements())
     val entitlements: StateFlow<EntitlementSnapshot> = _entitlements.asStateFlow()
 
     private val _grants = MutableStateFlow<List<GiftGrantRecord>>(emptyList())
@@ -176,10 +181,10 @@ class GiftManager private constructor(private val context: Context) {
             if (shouldRevertIconOnEmptyDiskState(hadIoError = hadIoError, storedUser = storedUser)) {
                 _grants.value = emptyList()
                 _unopenedGiftsCount.value = 0
-                _entitlements.value = EntitlementSnapshot.EMPTY
+                _entitlements.value = defaultFreeEntitlements()
                 // Android Clear Data resets DataStore/Room but NOT PackageManager <activity-alias>
                 // flags; revert any OS-persisted premium launcher icon back to the free default.
-                com.euthopiar.data.icons.AppIconManager.enforceEntitlementIfNeeded(context, EntitlementSnapshot.EMPTY)
+                com.euthopiar.data.icons.AppIconManager.enforceEntitlementIfNeeded(context, defaultFreeEntitlements())
                 return false
             }
             // Transient DataStore IOException: preserve in-memory state and OS launcher icon,
@@ -190,7 +195,7 @@ class GiftManager private constructor(private val context: Context) {
         if (!currentUserId.isNullOrBlank() && storedUser != currentUserId) {
             _grants.value = emptyList()
             _unopenedGiftsCount.value = 0
-            _entitlements.value = EntitlementSnapshot.EMPTY
+            _entitlements.value = defaultFreeEntitlements()
             // Leave OS launcher alias enforcement to clearForSignOut() or server-confirmed syncWithServer().
             return true
         }
@@ -240,7 +245,7 @@ class GiftManager private constructor(private val context: Context) {
                 )
                 _clockTamperDetected.value = fullEval.isClockTampered
                 if (fullEval.isClockTampered || fullEval.isOfflineGraceExpired) {
-                    _entitlements.value = EntitlementSnapshot.EMPTY.copy(
+                    _entitlements.value = defaultFreeEntitlements().copy(
                         userId = storedUser,
                         entitlementVersion = receipt.ver,
                         unopenedCount = unopenedCount,
@@ -263,7 +268,7 @@ class GiftManager private constructor(private val context: Context) {
                 }
             }
             is ReceiptVerificationResult.Rejected -> {
-                _entitlements.value = EntitlementSnapshot.EMPTY.copy(
+                _entitlements.value = defaultFreeEntitlements().copy(
                     userId = storedUser,
                     unopenedCount = unopenedCount,
                     isOfflineDegraded = true,
@@ -485,14 +490,14 @@ class GiftManager private constructor(private val context: Context) {
         lastEntitlementCheckAtMs = 0L
         _grants.value = emptyList()
         _unopenedGiftsCount.value = 0
-        _entitlements.value = EntitlementSnapshot.EMPTY
+        _entitlements.value = defaultFreeEntitlements()
         _pendingEquipPromptGrant.value = null
         _clockTamperDetected.value = false
         _lastSyncError.value = null
         SupporterVaultRegistry.bridge.clearVaultCache()
         PixelArtCatalog.clearDecodedCaches()
         com.euthopiar.data.icons.AppIconManager.clearCachedVaultBitmaps()
-        com.euthopiar.data.icons.AppIconManager.enforceEntitlementIfNeeded(context, EntitlementSnapshot.EMPTY)
+        com.euthopiar.data.icons.AppIconManager.enforceEntitlementIfNeeded(context, defaultFreeEntitlements())
         context.giftsDataStore.edit { prefs ->
             prefs.remove(Keys.RECEIPT_USER_ID)
             prefs.remove(Keys.RECEIPT_PAYLOAD_B64)

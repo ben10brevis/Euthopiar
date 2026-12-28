@@ -393,7 +393,7 @@ fun ProfileStudioSheet(
                         plainPin = null
                     },
                     reduceMotion = reduceMotion,
-                    showCosmeticsTease = !entitlements.hasAnyCosmetics && com.euthopiar.core.BuildConfig.IS_SIDELOAD_BUILD,
+                    showCosmeticsTease = false,
                     previewProfileName = name.ifBlank { existingProfile?.name ?: "Your Profile" },
                     onExploreGiftBox = {
                         bypassUnsavedGuard = true
