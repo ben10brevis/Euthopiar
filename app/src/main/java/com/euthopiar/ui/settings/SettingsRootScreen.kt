@@ -453,22 +453,6 @@ fun SettingsRootScreen(
                     }
                 }
 
-                // 3b. Google Cloud Sync Card
-                item(key = "google_cloud_sync_card") {
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = Dimens.spacing20)
-                            .padding(bottom = Dimens.spacing24)
-                            .gpuStaggeredEntrance(
-                                key = "google_cloud_sync_card",
-                                index = 1,
-                                revealedKeys = revealedKeys
-                            )
-                    ) {
-                        GoogleCloudAccountCard()
-                    }
-                }
-
                 // 4. Settings Groups
 
                 // Group 1: General
@@ -596,25 +580,6 @@ fun SettingsRootScreen(
                                 subtitle = tvSubtitle,
                                 icon = SettingsPage.TvCompanion.icon,
                                 onClick = { onNavigateToPage(SettingsPage.TvCompanion.route) }
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(Dimens.spacing24))
-                    }
-
-                    item(key = "row_watch_party") {
-                        SettingsRowHairline()
-                        Box(
-                            modifier = Modifier.gpuStaggeredEntrance(
-                                key = "row_watch_party",
-                                index = 7,
-                                revealedKeys = revealedKeys
-                            )
-                        ) {
-                            SettingsHairlineRow(
-                                title = stringResource(SettingsPage.WatchParty.titleRes),
-                                subtitle = stringResource(SettingsPage.WatchParty.subtitleRes),
-                                icon = SettingsPage.WatchParty.icon,
-                                onClick = { onNavigateToPage(SettingsPage.WatchParty.route) }
                             )
                         }
                         Spacer(modifier = Modifier.height(Dimens.spacing24))

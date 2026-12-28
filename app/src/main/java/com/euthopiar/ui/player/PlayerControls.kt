@@ -73,7 +73,6 @@ import androidx.compose.material.icons.outlined.Replay30
 import androidx.compose.material.icons.outlined.Replay5
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
-import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -242,7 +241,6 @@ fun PlayerTopBar(
     onToggleEpisodeSelector: () -> Unit = {},
     onAudioSubtitlesClick: () -> Unit = {},
     onCastClick: () -> Unit = {},
-    onWatchPartyClick: () -> Unit = {},
     onOverflowClick: () -> Unit = {},
     isPipSupported: Boolean = false,
     onEnterPip: (() -> Unit)? = null,
@@ -463,40 +461,6 @@ fun PlayerTopBar(
                                 modifier = Modifier.size(PlayerTokens.IconHeader)
                             )
                         }
-                    }
-                }
-
-                val partyPressState = rememberLiquidPressState()
-                val partyPressProgress = animateLiquidPressProgress(partyPressState.isPressed)
-                Box(
-                    modifier = Modifier
-                        .size(Dimens.minTouchTarget)
-                        .playerPressable(
-                            pressState = partyPressState,
-                            liquidSwellScale = EuthopiarMotionTokens.LiquidButtonSwellScaleCircle,
-                            role = Role.Button,
-                            onClickLabel = "Watch Party",
-                            onClick = onWatchPartyClick
-                        )
-                        .tvFocusable(shape = PlayerTokens.RadiusCircle),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(PlayerTokens.SizeHeaderButton)
-                            .videoOverlayGlass(
-                                shape = PlayerTokens.RadiusCircle,
-                                pressState = partyPressState,
-                                pressProgress = partyPressProgress
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Groups,
-                            contentDescription = "Watch Party",
-                            tint = Color.White,
-                            modifier = Modifier.size(PlayerTokens.IconHeader)
-                        )
                     }
                 }
 

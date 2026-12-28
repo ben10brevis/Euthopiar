@@ -744,24 +744,6 @@ private fun OnboardingPage1Welcome(
 
                     Spacer(modifier = Modifier.height(if (windowDims.isCompactHeight) Dimens.spacing16 else Dimens.spacing24))
 
-                    OnboardingGoogleSignInButton(
-                        isLoading = isSigningIn,
-                        onClick = onGoogleSignIn,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    if (!signInError.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(Dimens.spacing8))
-                        Text(
-                            text = signInError,
-                            style = AppGlassTypography.caption.copy(color = EuthopiarColors.DestructiveText),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(Dimens.spacing12))
-
                     OnboardingWhitePillButton(
                         text = stringResource(R.string.onboarding_continue_guest),
                         onClick = onGetStarted,
@@ -817,24 +799,6 @@ private fun OnboardingPage1Welcome(
                 )
 
                 Spacer(modifier = Modifier.height(Dimens.spacing24))
-
-                OnboardingGoogleSignInButton(
-                    isLoading = isSigningIn,
-                    onClick = onGoogleSignIn,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (!signInError.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(Dimens.spacing8))
-                    Text(
-                        text = signInError,
-                        style = AppGlassTypography.caption.copy(color = EuthopiarColors.DestructiveText),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(Dimens.spacing12))
 
                 OnboardingWhitePillButton(
                     text = stringResource(R.string.onboarding_continue_guest),

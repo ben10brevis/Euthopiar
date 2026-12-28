@@ -127,7 +127,6 @@ fun PlayerScreen(
     var unlockDismissJob by remember { mutableStateOf<Job?>(null) }
     var showCastPickerSheet by remember { mutableStateOf(false) }
     var showTvCompanionSheet by remember { mutableStateOf(false) }
-    var showWatchPartySheet by remember { mutableStateOf(false) }
     var preselectedTvForSheet by remember { mutableStateOf<com.euthopiar.data.tv.TvDevice?>(null) }
     var showRemainingTime by remember { mutableStateOf(true) }
     val playerFocusRequester = remember { FocusRequester() }
@@ -211,7 +210,6 @@ fun PlayerScreen(
 
     val handleBackNavigation: () -> Unit = {
         when {
-            showWatchPartySheet -> showWatchPartySheet = false
             showTvCompanionSheet -> showTvCompanionSheet = false
             showCastPickerSheet -> showCastPickerSheet = false
             uiState.isEpisodeSelectorOpen -> viewModel.setEpisodeSelectorOpen(false)
@@ -846,7 +844,6 @@ fun PlayerScreen(
                 onToggleEpisodeSelector = { viewModel.toggleEpisodeSelector() },
                 onAudioSubtitlesClick = { viewModel.openSidePanel(PlayerSidePanelType.AUDIO_SUBTITLES) },
                 onCastClick = { showCastPickerSheet = true },
-                onWatchPartyClick = { showWatchPartySheet = true },
                 onOverflowClick = { viewModel.openSidePanel(PlayerSidePanelType.SETTINGS) },
                 isPipSupported = isPipSupported,
                 onEnterPip = {
@@ -1333,71 +1330,8 @@ fun PlayerScreen(
                     )
                 }
             }
-
-            com.euthopiar.ui.party.PartyVideoOverlay(
-                controlsVisible = uiState.controlsVisible,
-                onOpenPartyPanel = { showWatchPartySheet = true },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 68.dp, end = 12.dp),
-            )
-
-            com.euthopiar.ui.party.PartyStatusPill(
-                visible = uiState.controlsVisible && !uiState.isScreenLocked,
-                onClick = { showWatchPartySheet = true },
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(top = 68.dp, start = 16.dp),
-            )
         }
     }
-
-    val partyMediaKey = com.euthopiar.data.party.partyMediaKey(
-        metaType = uiState.mediaType.name.lowercase(),
-        metaId = mediaId,
-        season = uiState.seasonNumber,
-        episode = uiState.episodeNumber,
-    )
-    com.euthopiar.ui.party.PartyPlayerSyncEffect(
-        isPlaying = uiState.isPlaying,
-        isBuffering = uiState.isBuffering,
-        currentPositionMs = uiState.currentPositionMs,
-        durationMs = uiState.durationMs,
-        playbackSpeed = uiState.playbackSpeed,
-        mediaKey = partyMediaKey,
-        onSeekTo = { viewModel.seekTo(it) },
-        onSetPlaying = { shouldPlay -> if (shouldPlay) viewModel.play() else viewModel.pause() },
-        onSetSpeed = { viewModel.setPlaybackSpeed(it) },
-        onShowMessage = { msg -> viewModel.showToast(msg) },
-    )
-
-    com.euthopiar.ui.party.PartyPanelDialog(
-        visible = showWatchPartySheet,
-        currentMedia = com.euthopiar.data.party.PartyMedia(
-            type = uiState.mediaType.name.lowercase(),
-            metaId = mediaId,
-            metaType = uiState.mediaType.name.lowercase(),
-            season = uiState.seasonNumber,
-            episode = uiState.episodeNumber,
-            title = uiState.mediaTitle,
-            episodeTitle = uiState.episodeTitle,
-        ),
-        currentPositionMs = uiState.currentPositionMs,
-        currentPaused = !uiState.isPlaying,
-        currentSpeed = uiState.playbackSpeed,
-        currentStream = uiState.selectedServer?.let { srv ->
-            srv.streamSource.url.takeIf { com.euthopiar.data.party.isShareableStreamUrl(it) }?.let { url ->
-                com.euthopiar.data.party.PartyStream(
-                    mediaKey = partyMediaKey,
-                    url = url,
-                    name = srv.serverName,
-                    addonName = uiState.providerName,
-                    headers = srv.streamSource.headers.orEmpty(),
-                )
-            }
-        },
-        onDismiss = { showWatchPartySheet = false },
-    )
     }
 }
 

@@ -1537,17 +1537,6 @@ fun AppNavHost(
                     onBack = { navController.popBackStack() }
                 )
             }
-            composable(
-                route = "settings/watch_party",
-                enterTransition = { EuthopiarNavTransitions.lateralPushEnter(reduceMotion) },
-                exitTransition = { EuthopiarNavTransitions.lateralPushExit(reduceMotion) },
-                popEnterTransition = { EuthopiarNavTransitions.lateralPopEnter(reduceMotion) },
-                popExitTransition = { EuthopiarNavTransitions.lateralPopExit(reduceMotion) }
-            ) {
-                com.euthopiar.ui.settings.pages.WatchPartySettingsPage(
-                    onBack = { navController.popBackStack() }
-                )
-            }
 
             composable(
                 route = "settings/plugins",
