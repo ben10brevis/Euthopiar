@@ -359,20 +359,6 @@ class EuthopiarDownloadService : Service() {
             manager.notify(NOTIFICATION_ID, notification)
         }
 
-        fun notifyDownloadComplete(context: Context, title: String) {
-            com.euthopiar.data.notifications.LiveAlertManager.postLiveAlert(
-                title = "Download Complete",
-                message = "$title is ready to watch offline.",
-            )
-        }
-
-        fun notifyDownloadFailed(context: Context, title: String, reason: String?) {
-            com.euthopiar.data.notifications.LiveAlertManager.postLiveAlert(
-                title = "Download Failed",
-                message = "$title: ${reason ?: "Network error"}",
-            )
-        }
-
         fun notifyComplete(context: Context, title: String) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
@@ -396,6 +382,7 @@ class EuthopiarDownloadService : Service() {
                 .build()
 
             manager.notify(NOTIFICATION_ID, notification)
+            notifyDownloadComplete(context, title)
         }
 
         fun notifyDownloadComplete(context: Context, title: String) {

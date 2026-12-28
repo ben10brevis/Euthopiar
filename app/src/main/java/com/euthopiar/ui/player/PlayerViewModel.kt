@@ -5342,10 +5342,11 @@ class PlayerViewModel(
             resolutionLabel = "Synced",
             streamSource = StreamSource(
                 url = stream.url,
-                name = stream.name ?: "Party Stream",
+                serverName = stream.name ?: "Party Stream",
                 addonName = stream.addonName,
-                headers = stream.headers.takeIf { it.isNotEmpty() },
+                headers = stream.headers,
                 language = stream.language,
+                audioLanguages = stream.audioLanguages,
             ),
             addonNames = listOfNotNull(stream.addonName.takeIf { it.isNotBlank() }),
             languageBadge = stream.language,

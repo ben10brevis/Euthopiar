@@ -170,8 +170,9 @@ private fun PartyLobbyContent(
 
     Spacer(Modifier.height(16.dp))
 
-    if (partyState.error != null) {
-        val errorText = when (val err = partyState.error) {
+    val err = partyState.error
+    if (err != null) {
+        val errorText = when (err) {
             PartyError.InvalidCode -> "Invalid room code or IP:Port."
             PartyError.RoomNotFound -> "Room not found on the network."
             PartyError.RoomFull -> "This Watch Party room is full."
