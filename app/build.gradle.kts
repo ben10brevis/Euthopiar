@@ -14,10 +14,18 @@ android {
         applicationId = "com.navplay.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = System.getenv("NAVPLAY_VERSION_CODE")?.toIntOrNull() ?: 28
-        versionName = System.getenv("NAVPLAY_VERSION_NAME") ?: "1.9.10"
+        versionCode = System.getenv("NAVPLAY_VERSION_CODE")?.toIntOrNull() ?: 29
+        versionName = System.getenv("NAVPLAY_VERSION_NAME") ?: "1.9.11"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
     }
 
     buildTypes {
