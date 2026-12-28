@@ -14,8 +14,8 @@ android {
         applicationId = "com.navplay.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 28
-        versionName = "1.9.10"
+        versionCode = System.getenv("NAVPLAY_VERSION_CODE")?.toIntOrNull() ?: 28
+        versionName = System.getenv("NAVPLAY_VERSION_NAME") ?: "1.9.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
