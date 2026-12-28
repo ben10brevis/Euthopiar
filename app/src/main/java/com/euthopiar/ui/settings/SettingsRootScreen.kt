@@ -600,6 +600,25 @@ fun SettingsRootScreen(
                         }
                         Spacer(modifier = Modifier.height(Dimens.spacing24))
                     }
+
+                    item(key = "row_watch_party") {
+                        SettingsRowHairline()
+                        Box(
+                            modifier = Modifier.gpuStaggeredEntrance(
+                                key = "row_watch_party",
+                                index = 7,
+                                revealedKeys = revealedKeys
+                            )
+                        ) {
+                            SettingsHairlineRow(
+                                title = stringResource(SettingsPage.WatchParty.titleRes),
+                                subtitle = stringResource(SettingsPage.WatchParty.subtitleRes),
+                                icon = SettingsPage.WatchParty.icon,
+                                onClick = { onNavigateToPage(SettingsPage.WatchParty.route) }
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(Dimens.spacing24))
+                    }
                 }
 
                 // Group 3: Advanced

@@ -5328,6 +5328,32 @@ class PlayerViewModel(
         }
     }
 
+    fun selectPartyStream(stream: com.euthopiar.data.party.PartyStream) {
+        val current = _uiState.value
+        if (current.selectedServer?.streamSource?.url == stream.url) return
+        val matched = com.euthopiar.data.party.PartySourceMatch.findBestServer(current.availableServers, stream)
+        if (matched != null) {
+            selectServer(matched, isUserExplicit = false, skipCloudWarning = true)
+            return
+        }
+        val synthetic = ServerSourceOption(
+            id = "party_${stream.url.hashCode()}",
+            serverName = stream.name?.takeIf { it.isNotBlank() } ?: stream.addonName.ifBlank { "Party Stream" },
+            resolutionLabel = "Synced",
+            streamSource = StreamSource(
+                url = stream.url,
+                name = stream.name ?: "Party Stream",
+                addonName = stream.addonName,
+                headers = stream.headers.takeIf { it.isNotEmpty() },
+                language = stream.language,
+            ),
+            addonNames = listOfNotNull(stream.addonName.takeIf { it.isNotBlank() }),
+            languageBadge = stream.language,
+            audioLanguages = stream.audioLanguages,
+        )
+        selectServer(synthetic, isUserExplicit = false, skipCloudWarning = true)
+    }
+
     fun selectServer(
         serverOption: ServerSourceOption,
         isUserExplicit: Boolean = true,

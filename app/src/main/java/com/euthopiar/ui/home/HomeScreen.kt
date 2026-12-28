@@ -260,7 +260,7 @@ fun HomeScreen(
         // 2. After application update (lastSavedVersion is set and differs from currentVersion)
         // 3. 6-hour recurring cooldown expired
         // 4. System clock skew recovery
-        if (shouldShowDonationReminder(lastPrompt, lastSavedVersion, currentVersion, now)) {
+        if (false && shouldShowDonationReminder(lastPrompt, lastSavedVersion, currentVersion, now)) {
             preferencesRepository.setLastDonationPromptTimestamp(now)
             preferencesRepository.setLastAppVersion(currentVersion)
             showDonationDialog = true
@@ -1169,7 +1169,7 @@ fun HomeScreen(
         com.euthopiar.ui.components.RegisterInWindowGlassOverlay(
             host = homeOverlayHost,
             key = "home_donation_reminder_dialog",
-            visible = showDonationDialog && !showUpdateDialog
+            visible = false
         ) { hostHaze ->
             DonationReminderDialog(
                 hazeState = hostHaze ?: homeHazeState,

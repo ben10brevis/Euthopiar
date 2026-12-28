@@ -16,6 +16,9 @@ fun DonationReminderDialog(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
 ) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { onDismiss() }
+    return
+    @Suppress("UNREACHABLE_CODE")
     PremiereSupportOverlayContent(
         isReminderMode = true,
         hazeState = hazeState,

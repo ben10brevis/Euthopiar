@@ -81,6 +81,13 @@ enum class SettingsPage(
         category = SettingsCategory.Ecosystem,
         icon = androidx.compose.material.icons.Icons.Outlined.Tv
     ),
+    WatchParty(
+        route = "settings/watch_party",
+        titleRes = R.string.settings_page_watch_party_title,
+        subtitleRes = R.string.settings_page_watch_party_subtitle,
+        category = SettingsCategory.Ecosystem,
+        icon = androidx.compose.material.icons.Icons.Outlined.Groups
+    ),
     Gifts(
         route = "settings/gifts",
         titleRes = R.string.settings_page_gifts_title,

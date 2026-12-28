@@ -84,6 +84,9 @@ fun SupportEuthopiarSheet(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null
 ) {
+    LaunchedEffect(Unit) { onDismiss() }
+    return
+    @Suppress("UNREACHABLE_CODE")
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scrollState = rememberScrollState()

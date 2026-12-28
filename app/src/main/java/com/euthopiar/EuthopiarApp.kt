@@ -67,6 +67,7 @@ class EuthopiarApp : Application(), SingletonImageLoader.Factory {
             } catch (_: Throwable) {}
         }
         com.euthopiar.data.telemetry.AppCrashReporter.install(this)
+        com.euthopiar.data.notifications.LiveAlertManager.initialize(this)
         com.euthopiar.data.preferences.AppFontManager.restoreSync(this)
         com.euthopiar.data.gifts.OfficialVaultBootstrap.registerIfPresent(this)
         // Lightweight non-blocking reference wiring on main thread
