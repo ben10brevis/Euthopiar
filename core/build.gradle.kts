@@ -25,19 +25,24 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
 
-        buildConfigField("String", "SUBDL_API_KEY", "\"${localProperties.getProperty("SUBDL_API_KEY", "")}\"")
-        buildConfigField("String", "TRAKT_CLIENT_ID", "\"${localProperties.getProperty("TRAKT_CLIENT_ID", "")}\"")
-        buildConfigField("String", "TRAKT_CLIENT_SECRET", "\"${localProperties.getProperty("TRAKT_CLIENT_SECRET", "")}\"")
-        buildConfigField("String", "SIMKL_CLIENT_ID", "\"${localProperties.getProperty("SIMKL_CLIENT_ID", "")}\"")
-        buildConfigField("String", "TMDB_API_KEY", "\"${localProperties.getProperty("TMDB_API_KEY", "")}\"")
-        buildConfigField("String", "FREEKZ_KEY_TOKEN", "\"${localProperties.getProperty("FREEKZ_KEY_TOKEN", "")}\"")
-        buildConfigField("String", "SUPABASE_URL", "\"${localProperties.getProperty("SUPABASE_URL", "")}\"")
-        buildConfigField("String", "SUPABASE_ANON_KEY", "\"${localProperties.getProperty("SUPABASE_ANON_KEY", "")}\"")
-        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${localProperties.getProperty("GOOGLE_WEB_CLIENT_ID", "")}\"")
-        buildConfigField("String", "GIFT_RECEIPT_PUBLIC_KEY", "\"${localProperties.getProperty("GIFT_RECEIPT_PUBLIC_KEY", "")}\"")
-        buildConfigField("String", "GIFT_WORKER_BASE_URL", "\"${localProperties.getProperty("GIFT_WORKER_BASE_URL", "https://euthopiar-gifts.sehgalvansh716.workers.dev")}\"")
-        buildConfigField("String", "STATIC_CATALOG_BASE_URL", "\"${localProperties.getProperty("STATIC_CATALOG_BASE_URL", "https://thearcreactorguy.github.io/Euthopiar-Catalogs")}\"")
-        buildConfigField("boolean", "IS_SIDELOAD_BUILD", (localProperties.getProperty("IS_SIDELOAD_BUILD", "true").trim().lowercase() == "true").toString())
+        fun cfg(key: String, default: String = ""): String =
+            localProperties.getProperty(key)?.takeIf { it.isNotBlank() }
+                ?: System.getenv(key)?.takeIf { it.isNotBlank() }
+                ?: default
+
+        buildConfigField("String", "SUBDL_API_KEY", "\"${cfg("SUBDL_API_KEY")}\"")
+        buildConfigField("String", "TRAKT_CLIENT_ID", "\"${cfg("TRAKT_CLIENT_ID")}\"")
+        buildConfigField("String", "TRAKT_CLIENT_SECRET", "\"${cfg("TRAKT_CLIENT_SECRET")}\"")
+        buildConfigField("String", "SIMKL_CLIENT_ID", "\"${cfg("SIMKL_CLIENT_ID")}\"")
+        buildConfigField("String", "TMDB_API_KEY", "\"${cfg("TMDB_API_KEY")}\"")
+        buildConfigField("String", "FREEKZ_KEY_TOKEN", "\"${cfg("FREEKZ_KEY_TOKEN")}\"")
+        buildConfigField("String", "SUPABASE_URL", "\"${cfg("SUPABASE_URL")}\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"${cfg("SUPABASE_ANON_KEY")}\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${cfg("GOOGLE_WEB_CLIENT_ID")}\"")
+        buildConfigField("String", "GIFT_RECEIPT_PUBLIC_KEY", "\"${cfg("GIFT_RECEIPT_PUBLIC_KEY")}\"")
+        buildConfigField("String", "GIFT_WORKER_BASE_URL", "\"${cfg("GIFT_WORKER_BASE_URL", "https://euthopiar-gifts.sehgalvansh716.workers.dev")}\"")
+        buildConfigField("String", "STATIC_CATALOG_BASE_URL", "\"${cfg("STATIC_CATALOG_BASE_URL", "https://thearcreactorguy.github.io/Euthopiar-Catalogs")}\"")
+        buildConfigField("boolean", "IS_SIDELOAD_BUILD", (cfg("IS_SIDELOAD_BUILD", "true").trim().lowercase() == "true").toString())
     }
 
     buildFeatures {
