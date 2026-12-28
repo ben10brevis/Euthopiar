@@ -1235,6 +1235,7 @@ class PlayerViewModel(
                         applyDialogueBoost()
                         applyNightModeDrc()
                     }
+                    playbackSyncCoordinator.onPlaybackStarted()
                     playbackSyncCoordinator.onPlaybackResumed()
                     val pos = exoPlayer?.currentPosition?.takeIf { it > 0L } ?: _playbackProgress.value.currentPositionMs
                     val dur = exoPlayer?.duration?.takeIf { it > 0L } ?: _playbackProgress.value.durationMs.takeIf { it > 0L } ?: _uiState.value.durationMs

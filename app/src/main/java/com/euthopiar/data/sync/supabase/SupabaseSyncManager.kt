@@ -322,6 +322,9 @@ class SupabaseSyncManager private constructor(
             if (serverClientId.isBlank()) {
                 return@withContext Result.failure(IllegalStateException("Google Web Client ID is not configured."))
             }
+            if (BuildConfig.SUPABASE_URL.isBlank() || BuildConfig.SUPABASE_ANON_KEY.isBlank()) {
+                return@withContext Result.failure(IllegalStateException("Supabase server is not configured."))
+            }
 
             val gmsAvailability = runCatching {
                 GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(activity)
@@ -354,7 +357,14 @@ class SupabaseSyncManager private constructor(
             // Read previous synced user ID BEFORE setSupabaseSession overwrites it
             val lastUserId = preferencesRepository.supabaseLastSyncedUserId.first()
 
-            val authResult = authClient.signInWithGoogleIdToken(idToken, effectiveRawNonce)
+            var authResult = authClient.signInWithGoogleIdToken(idToken, effectiveRawNonce)
+            if (authResult.isFailure && effectiveRawNonce != null) {
+                val msg = authResult.exceptionOrNull()?.message.orEmpty().lowercase()
+                if (msg.contains("nonce")) {
+                    Log.w(TAG, "Supabase nonce mismatch; retrying Google ID token exchange without nonce")
+                    authResult = authClient.signInWithGoogleIdToken(idToken, null)
+                }
+            }
             if (authResult.isFailure) {
                 return@withContext Result.failure(authResult.exceptionOrNull() ?: Exception("Supabase Auth failed"))
             }
@@ -574,7 +584,12 @@ class SupabaseSyncManager private constructor(
                     }
                 }
 
-                launcher.launch(client.signInIntent)
+                client.signOut().addOnCompleteListener {
+                    if (!finished.get()) {
+                        runCatching { launcher?.launch(client.signInIntent) }
+                            .onFailure { complete(Result.failure(it)) }
+                    }
+                }
             } catch (e: Exception) {
                 complete(Result.failure(e))
             }
@@ -644,10 +659,20 @@ class SupabaseSyncManager private constructor(
         }
     }
 
+    private suspend fun ensureFreshSession(session: SupabaseSession): SupabaseSession? {
+        val now = System.currentTimeMillis() + authClient.serverClockSkewMs
+        if (session.expiresAtMs > now + 60_000L) return session
+        val refreshed = authClient.refreshSession(session.refreshToken).getOrNull() ?: return session
+        currentSessionCache = refreshed
+        preferencesRepository.setSupabaseSession(refreshed)
+        return refreshed
+    }
+
     suspend fun syncPlaybackDirty(): Result<Unit> = withContext(Dispatchers.IO) {
         if (isInitialRestoreInProgress.get()) return@withContext Result.success(Unit)
         val syncGen = sessionGeneration.get()
-        val session = currentSessionCache ?: preferencesRepository.supabaseSession.first() ?: return@withContext Result.success(Unit)
+        val rawSession = preferencesRepository.supabaseSession.first() ?: currentSessionCache ?: return@withContext Result.success(Unit)
+        val session = ensureFreshSession(rawSession) ?: return@withContext Result.success(Unit)
         currentSessionCache = session
         val cloudSyncEnabled = preferencesRepository.supabaseCloudSyncEnabled.first()
         val syncPlaybackEnabled = preferencesRepository.supabaseSyncPlayback.first()
@@ -882,7 +907,8 @@ class SupabaseSyncManager private constructor(
             return@withContext Result.success(Unit)
         }
 
-        val session = currentSessionCache ?: preferencesRepository.supabaseSession.first() ?: return@withContext Result.success(Unit)
+        val rawSession = preferencesRepository.supabaseSession.first() ?: currentSessionCache ?: return@withContext Result.success(Unit)
+        val session = ensureFreshSession(rawSession) ?: return@withContext Result.success(Unit)
         currentSessionCache = session
         val cloudSyncEnabled = preferencesRepository.supabaseCloudSyncEnabled.first()
         if (!cloudSyncEnabled) return@withContext Result.success(Unit)
