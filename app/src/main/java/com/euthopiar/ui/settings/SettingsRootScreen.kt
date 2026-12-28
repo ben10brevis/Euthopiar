@@ -453,6 +453,22 @@ fun SettingsRootScreen(
                     }
                 }
 
+                // 3b. Google Cloud Sync Card
+                item(key = "google_cloud_sync_card") {
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = Dimens.spacing20)
+                            .padding(bottom = Dimens.spacing24)
+                            .gpuStaggeredEntrance(
+                                key = "google_cloud_sync_card",
+                                index = 1,
+                                revealedKeys = revealedKeys
+                            )
+                    ) {
+                        GoogleCloudAccountCard()
+                    }
+                }
+
                 // 4. Settings Groups
 
                 // Group 1: General
