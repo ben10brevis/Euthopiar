@@ -257,7 +257,7 @@ private fun PartyLobbyContent(
         OutlinedTextField(
             value = codeInput,
             onValueChange = { codeInput = it },
-            placeholder = { Text("e.g. 4R7K9-M2PQA or 192.168.1.5:47890", fontSize = 12.sp) },
+            placeholder = { Text("3-digit code (e.g. 482) or ip:port", fontSize = 12.sp) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = {

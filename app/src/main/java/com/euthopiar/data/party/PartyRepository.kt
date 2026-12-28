@@ -150,7 +150,8 @@ object PartyRepository {
                     onPreviewRequested = { buildPreview() },
                 )
 
-                val port = runCatching { p2pServer.start() }.getOrElse {
+                val code = PartyCode.generateThreeDigitCode()
+                val port = runCatching { p2pServer.start(code = code) }.getOrElse {
                     _state.update { it.copy(busy = false, error = PartyError.ConnectionFailed) }
                     return@withLock
                 }
@@ -158,8 +159,6 @@ object PartyRepository {
                 server = p2pServer
                 clock.markHost()
                 localSeq = initialPlayback?.seq ?: 1L
-
-                val code = PartyCode.encodeEndpoint(hostIp, port)
                 val initialState = ActiveParty(
                     id = partyId,
                     code = code,
@@ -214,19 +213,37 @@ object PartyRepository {
     }
 
     fun joinByCode(rawCode: String) {
-        val endpoint = PartyCode.decodeEndpoint(rawCode)
-        if (endpoint == null) {
+        val direct = PartyCode.decodeDirectEndpoint(rawCode)
+        if (direct != null) {
+            joinEndpoint(direct.first, direct.second)
+            return
+        }
+        val clean = PartyCode.normalize(rawCode)
+        if (!PartyCode.isThreeDigitCode(clean)) {
             _state.update { it.copy(error = PartyError.InvalidCode) }
             return
         }
-        joinEndpoint(endpoint.first, endpoint.second, PartyCode.format(rawCode))
+        scope.launch {
+            _state.update { it.copy(busy = true, error = null) }
+            val nsdMatch = _state.value.discoveredRooms.firstOrNull { it.code == clean }
+            val endpoint = if (nsdMatch != null) {
+                nsdMatch.host to nsdMatch.port
+            } else {
+                PartyP2pClient.resolveThreeDigitCodeOnLan(clean)
+            }
+            if (endpoint == null) {
+                _state.update { it.copy(busy = false, error = PartyError.RoomNotFound) }
+            } else {
+                joinEndpoint(endpoint.first, endpoint.second)
+            }
+        }
     }
 
     fun joinDiscovered(room: DiscoveredPartyRoom) {
-        joinEndpoint(room.host, room.port, room.code)
+        joinEndpoint(room.host, room.port)
     }
 
-    private fun joinEndpoint(host: String, port: Int, displayCode: String) {
+    private fun joinEndpoint(host: String, port: Int) {
         scope.launch {
             mutex.withLock {
                 tearDownLocked()
@@ -276,7 +293,9 @@ object PartyRepository {
     }
 
     suspend fun previewRoom(rawCode: String): PartyPreview? {
-        val endpoint = PartyCode.decodeEndpoint(rawCode) ?: return null
+        val endpoint = PartyCode.decodeDirectEndpoint(rawCode)
+            ?: PartyP2pClient.resolveThreeDigitCodeOnLan(PartyCode.normalize(rawCode))
+            ?: return null
         return PartyP2pClient.fetchPreview(endpoint.first, endpoint.second)
     }
 

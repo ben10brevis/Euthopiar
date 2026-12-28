@@ -30,6 +30,9 @@ import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -57,19 +60,25 @@ internal class PartyP2pServer(
 ) {
     companion object {
         const val DEFAULT_PORT = 47890
+        const val DISCOVERY_UDP_PORT = 47891
         private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     }
 
     private var serverSocket: ServerSocket? = null
+    private var udpSocket: DatagramSocket? = null
     private val running = AtomicBoolean(false)
     private var acceptThread: Thread? = null
+    private var udpThread: Thread? = null
     private val peers = ConcurrentHashMap<String, PeerConnection>()
+    @Volatile
+    var roomCode: String = ""
 
     val boundPort: Int
         get() = serverSocket?.localPort ?: DEFAULT_PORT
 
-    fun start(preferredPort: Int = DEFAULT_PORT): Int {
+    fun start(preferredPort: Int = DEFAULT_PORT, code: String = ""): Int {
         if (running.get()) return boundPort
+        roomCode = code
         val socket = runCatching {
             ServerSocket().apply {
                 reuseAddress = true
@@ -99,7 +108,33 @@ internal class PartyP2pServer(
             isDaemon = true
             start()
         }
+        startUdpDiscoveryResponder(socket.localPort)
         return socket.localPort
+    }
+
+    private fun startUdpDiscoveryResponder(wsPort: Int) {
+        udpThread = Thread({
+            runCatching {
+                val udp = DatagramSocket(DISCOVERY_UDP_PORT).apply {
+                    reuseAddress = true
+                    broadcast = true
+                }
+                udpSocket = udp
+                val buf = ByteArray(256)
+                while (running.get()) {
+                    val packet = DatagramPacket(buf, buf.size)
+                    udp.receive(packet)
+                    val msg = String(packet.data, 0, packet.length, Charsets.UTF_8).trim()
+                    if (msg == "EUTHOPIAR_PARTY_PING:$roomCode" && roomCode.isNotBlank()) {
+                        val reply = "EUTHOPIAR_PARTY_HERE:$roomCode:$wsPort".toByteArray(Charsets.UTF_8)
+                        udp.send(DatagramPacket(reply, reply.size, packet.address, packet.port))
+                    }
+                }
+            }
+        }, "euthopiar-party-udp").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     fun sendTo(peerId: String, text: String) {
@@ -121,7 +156,9 @@ internal class PartyP2pServer(
     fun stop() {
         running.set(false)
         runCatching { serverSocket?.close() }
+        runCatching { udpSocket?.close() }
         serverSocket = null
+        udpSocket = null
         peers.values.forEach { it.close() }
         peers.clear()
     }
@@ -380,6 +417,28 @@ internal class PartyP2pClient(
     }
 
     companion object {
+        suspend fun resolveThreeDigitCodeOnLan(code: String): Pair<String, Int>? = withContext(Dispatchers.IO) {
+            runCatching {
+                DatagramSocket().use { socket ->
+                    socket.broadcast = true
+                    socket.soTimeout = 1_500
+                    val payload = "EUTHOPIAR_PARTY_PING:$code".toByteArray(Charsets.UTF_8)
+                    val broadcastAddr = InetAddress.getByName("255.255.255.255")
+                    socket.send(DatagramPacket(payload, payload.size, broadcastAddr, PartyP2pServer.DISCOVERY_UDP_PORT))
+                    val buf = ByteArray(256)
+                    val resp = DatagramPacket(buf, buf.size)
+                    socket.receive(resp)
+                    val text = String(resp.data, 0, resp.length, Charsets.UTF_8).trim()
+                    val prefix = "EUTHOPIAR_PARTY_HERE:$code:"
+                    if (text.startsWith(prefix)) {
+                        val port = text.removePrefix(prefix).toIntOrNull() ?: return@use null
+                        val host = resp.address?.hostAddress ?: return@use null
+                        host to port
+                    } else null
+                }
+            }.getOrNull()
+        }
+
         suspend fun fetchPreview(host: String, port: Int): PartyPreview? = withContext(Dispatchers.IO) {
             val client = OkHttpClient.Builder()
                 .connectTimeout(3, TimeUnit.SECONDS)
@@ -560,7 +619,7 @@ internal class PartyNsdDiscovery(context: Context) {
         val port = info.port.takeIf { it > 0 } ?: return
         val attrs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) info.attributes else emptyMap()
         val code = attrs["code"]?.let { String(it, Charsets.UTF_8) }
-            ?: PartyCode.encodeEndpoint(hostAddr, port)
+            ?: info.serviceName.removePrefix("Euthopiar-").take(3)
         val hostName = attrs["host"]?.let { String(it, Charsets.UTF_8) }.orEmpty()
         val mediaTitle = attrs["title"]?.let { String(it, Charsets.UTF_8) }.orEmpty()
 
