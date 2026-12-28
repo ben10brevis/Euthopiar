@@ -151,13 +151,13 @@ private fun PartyLobbyContent(
             Spacer(Modifier.width(10.dp))
             Column {
                 Text(
-                    text = "Watch Party (P2P)",
+                    text = "Watch Party",
                     color = Color.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Direct Wi-Fi / LAN / Tailscale sync — no server required",
+                    text = "Synchronized playback, voice, video & chat via NavPlay Server",
                     color = Color.White.copy(alpha = 0.65f),
                     fontSize = 12.sp,
                 )
@@ -176,7 +176,7 @@ private fun PartyLobbyContent(
             PartyError.InvalidCode -> "Invalid room code or IP:Port."
             PartyError.RoomNotFound -> "Room not found on the network."
             PartyError.RoomFull -> "This Watch Party room is full."
-            PartyError.ConnectionFailed -> "Could not connect to host. Ensure both devices are on the same network or VPN."
+            PartyError.ConnectionFailed -> "Could not connect to the Watch Party server."
             PartyError.RemovedByHost -> "You were removed from the room by the host."
             PartyError.RoomEnded -> "The host ended the Watch Party."
             is PartyError.Custom -> err.message
@@ -244,7 +244,7 @@ private fun PartyLobbyContent(
     Spacer(Modifier.height(16.dp))
 
     Text(
-        text = "Join by Room Code or IP:Port",
+        text = "Join by Room Code",
         color = Color.White.copy(alpha = 0.85f),
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
@@ -257,8 +257,8 @@ private fun PartyLobbyContent(
     ) {
         OutlinedTextField(
             value = codeInput,
-            onValueChange = { codeInput = it },
-            placeholder = { Text("3-digit code (e.g. 482) or ip:port", fontSize = 12.sp) },
+            onValueChange = { codeInput = it.uppercase() },
+            placeholder = { Text("Enter room code (e.g. NP4K9M)", fontSize = 12.sp) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = {
@@ -285,80 +285,7 @@ private fun PartyLobbyContent(
         }
     }
 
-    Spacer(Modifier.height(16.dp))
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = "Nearby Rooms on Wi-Fi",
-            color = Color.White.copy(alpha = 0.85f),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        TextButton(onClick = { PartyRepository.startDiscovery() }) {
-            if (partyState.isDiscovering) {
-                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color(0xFF8B5CF6))
-                Spacer(Modifier.width(6.dp))
-            }
-            Text(if (partyState.isDiscovering) "Scanning..." else "Scan", color = Color(0xFFA78BFA))
-        }
-    }
-
-    if (partyState.discoveredRooms.isEmpty()) {
-        Text(
-            text = if (partyState.isDiscovering) "Searching local network for Watch Parties..." else "No nearby rooms found. Ask the host for their Room Code.",
-            color = Color.White.copy(alpha = 0.5f),
-            fontSize = 12.sp,
-            modifier = Modifier.padding(vertical = 8.dp),
-        )
-    } else {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 180.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(partyState.discoveredRooms, key = { "${it.host}:${it.port}" }) { room ->
-                Surface(
-                    color = Color.White.copy(alpha = 0.06f),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { PartyRepository.joinDiscovered(room) },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = room.mediaTitle.ifBlank { "Watch Party" },
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "Host: ${room.hostName.ifBlank { room.host }} • ${room.code}",
-                                color = Color.White.copy(alpha = 0.6f),
-                                fontSize = 12.sp,
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = "Join",
-                            tint = Color(0xFFA78BFA),
-                        )
-                    }
-                }
-            }
-        }
-    }
+    Spacer(Modifier.height(8.dp))
 }
 
 @Composable

@@ -40,7 +40,7 @@ fun WatchPartySettingsPage(
     }
 
     SettingsScaffold(
-        title = "Watch Party (P2P)",
+        title = "Watch Party",
         onBack = onBack,
         modifier = modifier,
     ) { _ ->
@@ -63,9 +63,9 @@ fun WatchPartySettingsPage(
                 )
                 Text(
                     text = if (activeParty != null) {
-                        "${activeParty.members.size} participant(s) • Direct P2P WebSocket"
+                        "${activeParty.members.size} participant(s) • NavPlay Server Realtime"
                     } else {
-                        "Host or join rooms directly over Wi-Fi, Hotspot, or Tailscale with zero external servers."
+                        "Host or join synchronized rooms with mic, video, and chat via your NavPlay Supabase server."
                     },
                     color = Color.White.copy(alpha = 0.65f),
                     fontSize = 12.sp,
@@ -75,7 +75,7 @@ fun WatchPartySettingsPage(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text(if (activeParty != null) "Open Watch Party Room" else "Open P2P Lobby")
+                    Text(if (activeParty != null) "Open Watch Party Room" else "Open Watch Party Lobby")
                 }
             }
         }

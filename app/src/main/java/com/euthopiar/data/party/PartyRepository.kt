@@ -3,6 +3,8 @@ package com.euthopiar.data.party
 import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
+import com.euthopiar.data.notifications.LiveAlertManager
+import com.euthopiar.data.preferences.PreferencesRepository
 import com.euthopiar.data.profile.ProfileManager
 import com.euthopiar.data.profile.getAvatarGlowColor
 import kotlinx.coroutines.CoroutineScope
@@ -17,47 +19,21 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-
-@Serializable
-internal data class P2pEnvelope(
-    val type: String,
-    @kotlinx.serialization.SerialName("party_id") val partyId: String = "",
-    @kotlinx.serialization.SerialName("sender_id") val senderId: String = "",
-    val code: String = "",
-    val media: PartyMedia? = null,
-    val playback: PartyPlayback? = null,
-    val stream: PartyStream? = null,
-    val member: PartyMember? = null,
-    val members: List<PartyMember>? = null,
-    val presence: PartyPresence? = null,
-    @kotlinx.serialization.SerialName("presence_map") val presenceMap: Map<String, PartyPresence>? = null,
-    @kotlinx.serialization.SerialName("host_member_id") val hostMemberId: String? = null,
-    @kotlinx.serialization.SerialName("host_only") val hostOnly: Boolean? = null,
-    val sharing: Boolean? = null,
-    @kotlinx.serialization.SerialName("target_member_id") val targetMemberId: String? = null,
-    @kotlinx.serialization.SerialName("chat_message") val chatMessage: PartyChatMessage? = null,
-    @kotlinx.serialization.SerialName("chat_history") val chatHistory: List<PartyChatMessage>? = null,
-    @kotlinx.serialization.SerialName("t0") val t0: Long? = null,
-    @kotlinx.serialization.SerialName("server_now") val serverNow: Long? = null,
-    val payload: JsonObject? = null,
-)
 
 /**
- * Peer-to-peer Watch Party repository. Runs an embedded RFC-6455 WebSocket server
- * when hosting and connects directly via OkHttp WebSocket when joining—with zero
- * external backend or Supabase dependency.
+ * Supabase server-backed Watch Party repository (Postgrest RPCs + Realtime channel).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 object PartyRepository {
@@ -85,42 +61,19 @@ object PartyRepository {
     val available: StateFlow<Boolean> = _available.asStateFlow()
 
     private var appContext: Context? = null
-    private var nsdDiscovery: PartyNsdDiscovery? = null
-    private var server: PartyP2pServer? = null
-    private var client: PartyP2pClient? = null
+    private var channel: PartyChannel? = null
+    private var heartbeatJob: Job? = null
     private var clockSyncJob: Job? = null
-    private var nsdObserveJob: Job? = null
-
-    private val peerIdToMemberId = ConcurrentHashMap<String, String>()
-    private val memberIdToPeerId = ConcurrentHashMap<String, String>()
     private var localSeq = 0L
 
     fun initialize(context: Context) {
         if (appContext != null) return
         appContext = context.applicationContext
-        val discovery = PartyNsdDiscovery(context.applicationContext)
-        nsdDiscovery = discovery
-        nsdObserveJob = scope.launch {
-            launch {
-                discovery.rooms.collect { rooms ->
-                    _state.update { it.copy(discoveredRooms = rooms) }
-                }
-            }
-            launch {
-                discovery.isDiscovering.collect { active ->
-                    _state.update { it.copy(isDiscovering = active) }
-                }
-            }
-        }
+        _available.value = PartyApi.isConfigured
     }
 
-    fun startDiscovery() {
-        nsdDiscovery?.startDiscovery()
-    }
-
-    fun stopDiscovery() {
-        nsdDiscovery?.stopDiscovery()
-    }
+    fun startDiscovery() {}
+    fun stopDiscovery() {}
 
     fun nowMs(): Long = clock.nowMs()
 
@@ -133,200 +86,112 @@ object PartyRepository {
             mutex.withLock {
                 tearDownLocked()
                 _state.update { it.copy(busy = true, error = null) }
-
-                val identity = currentIdentity()
-                val hostIp = PartyCode.findLocalIpv4Address() ?: "127.0.0.1"
-                val partyId = UUID.randomUUID().toString()
-                val hostMember = PartyMember(
-                    id = identity.deviceId,
-                    displayName = identity.displayName,
-                    avatarId = identity.avatarId,
-                    avatarColor = identity.avatarColor,
-                )
-
-                val p2pServer = PartyP2pServer(
-                    onClientMessage = { peerId, text -> handleServerMessage(peerId, text) },
-                    onClientDisconnected = { peerId -> handleServerPeerLeft(peerId) },
-                    onPreviewRequested = { buildPreview() },
-                )
-
-                val code = PartyCode.generateThreeDigitCode()
-                val port = runCatching { p2pServer.start(code = code) }.getOrElse {
-                    _state.update { it.copy(busy = false, error = PartyError.ConnectionFailed) }
+                if (!PartyApi.isConfigured) {
+                    _state.update { it.copy(busy = false, error = PartyError.Custom("Supabase server is not configured.")) }
                     return@withLock
                 }
 
-                server = p2pServer
-                clock.markHost()
-                localSeq = initialPlayback?.seq ?: 1L
-                val initialState = ActiveParty(
-                    id = partyId,
-                    code = code,
-                    memberId = identity.deviceId,
-                    hostMemberId = identity.deviceId,
-                    isHost = true,
-                    hostOnly = false,
-                    sharing = initialStream != null && isShareableStreamUrl(initialStream.url),
-                    connected = true,
-                    hostAddress = hostIp,
-                    port = port,
-                    media = media,
-                    members = listOf(hostMember),
-                    presence = mapOf(
-                        identity.deviceId to PartyPresence(
-                            memberId = identity.deviceId,
-                            mediaKey = media.key,
-                            status = PartyMemberStatus.Online,
-                            updatedAt = clock.nowMs(),
-                        ),
-                    ),
-                )
+                val identity = currentIdentity()
+                val token = currentAccessToken()
+                syncServerClock(token)
 
-                _playback.value = initialPlayback?.copy(
-                    seq = localSeq,
-                    memberId = identity.deviceId,
-                    at = clock.nowMs(),
-                ) ?: PartyPlayback(
-                    seq = localSeq,
-                    memberId = identity.deviceId,
-                    paused = false,
-                    positionMs = 0L,
-                    rate = 1f,
-                    at = clock.nowMs(),
-                    mediaKey = media.key,
-                )
-                _sharedStream.value = initialStream?.takeIf { isShareableStreamUrl(it.url) }
-                _state.update { it.copy(party = initialState, busy = false, error = null) }
+                val snap = runCatching {
+                    PartyApi.create(identity, media, initialPlayback, token)
+                }.getOrElse { err ->
+                    _state.update { it.copy(busy = false, error = PartyError.Custom(err.message ?: "Failed to create room")) }
+                    return@withLock
+                }
 
-                nsdDiscovery?.registerRoom(
-                    code = code,
-                    port = port,
-                    hostName = identity.displayName,
-                    mediaTitle = media.title,
-                )
-
-                PartyChat.startSession(partyId, identity.deviceId)
-                PartyVoice.startSession(partyId, identity.deviceId)
-                PartyVideo.startSession(partyId, identity.deviceId)
+                applySnapshot(snap, isHostOverride = true)
+                val shareable = initialStream?.takeIf { isShareableStreamUrl(it.url) }
+                _sharedStream.value = shareable
+                openChannel(snap.partyId, snap.memberId, token)
+                if (shareable != null) {
+                    _state.update { st -> st.copy(party = st.party?.copy(sharing = true)) }
+                    broadcastStream(shareable)
+                }
             }
         }
     }
 
     fun joinByCode(rawCode: String) {
-        val direct = PartyCode.decodeDirectEndpoint(rawCode)
-        if (direct != null) {
-            joinEndpoint(direct.first, direct.second)
-            return
-        }
-        val clean = PartyCode.normalize(rawCode)
-        if (!PartyCode.isThreeDigitCode(clean)) {
+        val code = PartyCode.normalize(rawCode)
+        if (code.length < 4) {
             _state.update { it.copy(error = PartyError.InvalidCode) }
             return
         }
         scope.launch {
-            _state.update { it.copy(busy = true, error = null) }
-            val nsdMatch = _state.value.discoveredRooms.firstOrNull { it.code == clean }
-            val endpoint = if (nsdMatch != null) {
-                nsdMatch.host to nsdMatch.port
-            } else {
-                PartyP2pClient.resolveThreeDigitCodeOnLan(clean)
-            }
-            if (endpoint == null) {
-                _state.update { it.copy(busy = false, error = PartyError.RoomNotFound) }
-            } else {
-                joinEndpoint(endpoint.first, endpoint.second)
+            mutex.withLock {
+                tearDownLocked()
+                _state.update { it.copy(busy = true, error = null) }
+                if (!PartyApi.isConfigured) {
+                    _state.update { it.copy(busy = false, error = PartyError.Custom("Supabase server is not configured.")) }
+                    return@withLock
+                }
+
+                val identity = currentIdentity()
+                val token = currentAccessToken()
+                syncServerClock(token)
+
+                val snap = runCatching {
+                    PartyApi.join(code, identity, token)
+                }.getOrElse { err ->
+                    val msg = err.message.orEmpty().lowercase()
+                    val partyErr = when {
+                        msg.contains("full") -> PartyError.RoomFull
+                        msg.contains("not found") || msg.contains("invalid") -> PartyError.RoomNotFound
+                        else -> PartyError.Custom(err.message ?: "Could not join room")
+                    }
+                    _state.update { it.copy(busy = false, error = partyErr) }
+                    return@withLock
+                }
+
+                if (!snap.error.isNullOrBlank()) {
+                    val partyErr = when {
+                        snap.error.contains("full", ignoreCase = true) -> PartyError.RoomFull
+                        else -> PartyError.Custom(snap.error)
+                    }
+                    _state.update { it.copy(busy = false, error = partyErr) }
+                    return@withLock
+                }
+
+                applySnapshot(snap)
+                val history = runCatching { PartyApi.listMessages(snap.partyId, identity.deviceId, null, token) }.getOrDefault(emptyList())
+                PartyChat.startSession(snap.partyId, snap.memberId, history)
+                openChannel(snap.partyId, snap.memberId, token)
             }
         }
     }
 
     fun joinDiscovered(room: DiscoveredPartyRoom) {
-        joinEndpoint(room.host, room.port)
-    }
-
-    private fun joinEndpoint(host: String, port: Int) {
-        scope.launch {
-            mutex.withLock {
-                tearDownLocked()
-                _state.update { it.copy(busy = true, error = null) }
-                clock.reset()
-
-                val identity = currentIdentity()
-                val selfMember = PartyMember(
-                    id = identity.deviceId,
-                    displayName = identity.displayName,
-                    avatarId = identity.avatarId,
-                    avatarColor = identity.avatarColor,
-                )
-
-                val p2pClient = PartyP2pClient(
-                    host = host,
-                    port = port,
-                    onOpen = {
-                        scope.launch {
-                            sendClientEnvelope(
-                                P2pEnvelope(
-                                    type = "join",
-                                    senderId = identity.deviceId,
-                                    member = selfMember,
-                                ),
-                            )
-                            startClockSyncLoop()
-                        }
-                    },
-                    onMessage = { text -> handleClientMessage(text) },
-                    onClosed = { reason ->
-                        scope.launch {
-                            val active = _state.value.party
-                            if (active != null) {
-                                _state.update { it.copy(party = active.copy(connected = false), busy = false) }
-                                _notices.tryEmit(PartyNotice(reason ?: "Disconnected from host"))
-                            } else {
-                                _state.update { it.copy(busy = false, error = PartyError.ConnectionFailed) }
-                            }
-                        }
-                    },
-                )
-                client = p2pClient
-                p2pClient.connect()
-            }
-        }
+        joinByCode(room.code)
     }
 
     suspend fun previewRoom(rawCode: String): PartyPreview? {
-        val endpoint = PartyCode.decodeDirectEndpoint(rawCode)
-            ?: PartyP2pClient.resolveThreeDigitCodeOnLan(PartyCode.normalize(rawCode))
-            ?: return null
-        return PartyP2pClient.fetchPreview(endpoint.first, endpoint.second)
+        val code = PartyCode.normalize(rawCode)
+        if (code.length < 4 || !PartyApi.isConfigured) return null
+        return runCatching { PartyApi.preview(code, currentAccessToken()) }.getOrNull()
     }
 
     fun leave() {
         scope.launch {
             mutex.withLock {
                 val party = _state.value.party ?: return@withLock
-                if (party.isHost) {
-                    endLocked()
-                } else {
-                    sendClientEnvelope(P2pEnvelope(type = "leave", partyId = party.id, senderId = party.memberId))
-                    tearDownLocked()
+                val token = currentAccessToken()
+                runCatching {
+                    if (party.isHost) PartyApi.end(party.id, currentIdentity().deviceId, token)
+                    else PartyApi.leave(party.id, currentIdentity().deviceId, token)
                 }
+                if (party.isHost) {
+                    channel?.send("end", buildJsonObject { put("party_id", party.id) })
+                }
+                tearDownLocked()
             }
         }
     }
 
     fun end() {
-        scope.launch {
-            mutex.withLock {
-                endLocked()
-            }
-        }
-    }
-
-    private fun endLocked() {
-        val party = _state.value.party
-        if (party != null && party.isHost) {
-            broadcastEnvelope(P2pEnvelope(type = "end", partyId = party.id, senderId = party.memberId))
-        }
-        tearDownLocked()
+        leave()
     }
 
     fun setHostOnly(hostOnly: Boolean) {
@@ -334,14 +199,8 @@ object PartyRepository {
             val party = _state.value.party ?: return@launch
             if (!party.isHost) return@launch
             _state.update { it.copy(party = party.copy(hostOnly = hostOnly)) }
-            broadcastEnvelope(
-                P2pEnvelope(
-                    type = "host_only",
-                    partyId = party.id,
-                    senderId = party.memberId,
-                    hostOnly = hostOnly,
-                ),
-            )
+            runCatching { PartyApi.setHostOnly(party.id, currentIdentity().deviceId, hostOnly, currentAccessToken()) }
+            channel?.send("host_only", buildJsonObject { put("host_only", hostOnly) })
         }
     }
 
@@ -350,16 +209,7 @@ object PartyRepository {
             val party = _state.value.party ?: return@launch
             if (!party.isHost) return@launch
             _state.update { it.copy(party = party.copy(sharing = sharing)) }
-            val streamToShare = if (sharing) _sharedStream.value else null
-            broadcastEnvelope(
-                P2pEnvelope(
-                    type = "stream_update",
-                    partyId = party.id,
-                    senderId = party.memberId,
-                    sharing = sharing,
-                    stream = streamToShare,
-                ),
-            )
+            broadcastStream(if (sharing) _sharedStream.value else null)
         }
     }
 
@@ -369,15 +219,7 @@ object PartyRepository {
             _sharedStream.value = shareable
             val party = _state.value.party ?: return@launch
             if (!party.isHost || !party.sharing) return@launch
-            broadcastEnvelope(
-                P2pEnvelope(
-                    type = "stream_update",
-                    partyId = party.id,
-                    senderId = party.memberId,
-                    sharing = true,
-                    stream = shareable,
-                ),
-            )
+            broadcastStream(shareable)
         }
     }
 
@@ -385,36 +227,11 @@ object PartyRepository {
         scope.launch {
             val party = _state.value.party ?: return@launch
             if (!party.isHost || memberId == party.memberId) return@launch
-            val peerId = memberIdToPeerId.remove(memberId)
-            if (peerId != null) {
-                peerIdToMemberId.remove(peerId)
-                server?.sendTo(
-                    peerId,
-                    partyJson.encodeToString(
-                        P2pEnvelope(
-                            type = "kick",
-                            partyId = party.id,
-                            senderId = party.memberId,
-                            targetMemberId = memberId,
-                        ),
-                    ),
-                )
-                server?.closePeer(peerId)
+            runCatching {
+                val snap = PartyApi.removeMember(party.id, currentIdentity().deviceId, memberId, currentAccessToken())
+                applySnapshot(snap)
             }
-            val updatedMembers = party.members.filterNot { it.id == memberId }
-            val updatedPresence = party.presence - memberId
-            _state.update {
-                it.copy(party = party.copy(members = updatedMembers, presence = updatedPresence))
-            }
-            broadcastEnvelope(
-                P2pEnvelope(
-                    type = "members_update",
-                    partyId = party.id,
-                    senderId = party.memberId,
-                    members = updatedMembers,
-                    presenceMap = updatedPresence,
-                ),
-            )
+            channel?.send("kick", buildJsonObject { put("member_id", memberId) })
         }
     }
 
@@ -435,17 +252,8 @@ object PartyRepository {
                 waiting = waiting,
             )
             _playback.value = nextPlayback
-            val envelope = P2pEnvelope(
-                type = "playback",
-                partyId = party.id,
-                senderId = party.memberId,
-                playback = nextPlayback,
-            )
-            if (party.isHost) {
-                broadcastEnvelope(envelope)
-            } else {
-                sendClientEnvelope(envelope)
-            }
+            channel?.send("playback", partyJson.encodeToJsonElement(nextPlayback).jsonObject)
+            runCatching { PartyApi.update(party.id, currentIdentity().deviceId, null, nextPlayback, currentAccessToken()) }
         }
     }
 
@@ -456,16 +264,9 @@ object PartyRepository {
             val shareable = stream?.takeIf { isShareableStreamUrl(it.url) }
             if (shareable != null) _sharedStream.value = shareable
             _state.update { it.copy(party = party.copy(media = media)) }
-            nsdDiscovery?.registerRoom(party.code, party.port, party.members.firstOrNull()?.displayName.orEmpty(), media.title)
-            broadcastEnvelope(
-                P2pEnvelope(
-                    type = "media_update",
-                    partyId = party.id,
-                    senderId = party.memberId,
-                    media = media,
-                    stream = if (party.sharing) _sharedStream.value else null,
-                ),
-            )
+            runCatching { PartyApi.update(party.id, currentIdentity().deviceId, media, _playback.value, currentAccessToken()) }
+            channel?.send("media", partyJson.encodeToJsonElement(media).jsonObject)
+            if (party.sharing) broadcastStream(_sharedStream.value)
         }
     }
 
@@ -479,285 +280,136 @@ object PartyRepository {
                 gapMs = gapMs,
                 updatedAt = clock.nowMs(),
             )
-            _state.update {
-                it.copy(party = party.copy(presence = party.presence + (party.memberId to presence)))
-            }
-            val envelope = P2pEnvelope(
-                type = "presence",
-                partyId = party.id,
-                senderId = party.memberId,
-                presence = presence,
-            )
-            if (party.isHost) {
-                broadcastEnvelope(envelope)
-            } else {
-                sendClientEnvelope(envelope)
-            }
+            _state.update { it.copy(party = party.copy(presence = party.presence + (party.memberId to presence))) }
+            channel?.send("presence", partyJson.encodeToJsonElement(presence).jsonObject)
         }
     }
 
     internal fun sendChatEnvelope(message: PartyChatMessage) {
         scope.launch {
             val party = _state.value.party ?: return@launch
-            val envelope = P2pEnvelope(
-                type = "chat",
-                partyId = party.id,
-                senderId = party.memberId,
-                chatMessage = message,
-            )
-            if (party.isHost) {
-                broadcastEnvelope(envelope)
-            } else {
-                sendClientEnvelope(envelope)
+            channel?.send("chat", partyJson.encodeToJsonElement(message).jsonObject)
+            runCatching {
+                PartyApi.sendMessage(party.id, currentIdentity().deviceId, message.body, message.id, currentAccessToken())
             }
         }
     }
 
     internal fun sendRealtimePayload(event: String, payload: JsonObject) {
-        scope.launch {
-            val party = _state.value.party ?: return@launch
-            val envelope = P2pEnvelope(
-                type = event,
-                partyId = party.id,
-                senderId = party.memberId,
-                payload = payload,
-            )
-            if (party.isHost) {
-                broadcastEnvelope(envelope)
-            } else {
-                sendClientEnvelope(envelope)
-            }
-        }
+        channel?.send(event, payload)
     }
 
-    private fun handleServerMessage(peerId: String, text: String) {
-        val env = runCatching { partyJson.decodeFromString(P2pEnvelope.serializer(), text) }.getOrNull() ?: return
-        scope.launch {
-            val party = _state.value.party ?: return@launch
-            when (env.type) {
-                "clock_ping" -> {
-                    val pong = partyJson.encodeToString(
-                        P2pEnvelope(
-                            type = "clock_pong",
-                            partyId = party.id,
-                            senderId = party.memberId,
-                            t0 = env.t0,
-                            serverNow = System.currentTimeMillis(),
-                        ),
-                    )
-                    server?.sendTo(peerId, pong)
-                }
-                "join" -> {
-                    val member = env.member ?: return@launch
-                    if (party.members.size >= party.maxMembers && party.members.none { it.id == member.id }) {
-                        server?.sendTo(peerId, partyJson.encodeToString(P2pEnvelope(type = "room_full")))
-                        server?.closePeer(peerId)
-                        return@launch
-                    }
-                    peerIdToMemberId[peerId] = member.id
-                    memberIdToPeerId[member.id] = peerId
-
-                    val updatedMembers = party.members.filterNot { it.id == member.id } + member
-                    val presence = PartyPresence(
-                        memberId = member.id,
-                        mediaKey = party.media.key,
-                        status = PartyMemberStatus.Online,
-                        updatedAt = clock.nowMs(),
-                    )
-                    val updatedPresence = party.presence + (member.id to presence)
-                    val updatedParty = party.copy(members = updatedMembers, presence = updatedPresence)
-                    _state.update { it.copy(party = updatedParty) }
-
-                    val snapshot = P2pEnvelope(
-                        type = "snapshot",
-                        partyId = updatedParty.id,
-                        senderId = updatedParty.memberId,
-                        code = updatedParty.code,
-                        media = updatedParty.media,
-                        playback = _playback.value,
-                        stream = if (updatedParty.sharing) _sharedStream.value else null,
-                        members = updatedMembers,
-                        presenceMap = updatedPresence,
-                        hostMemberId = updatedParty.hostMemberId,
-                        hostOnly = updatedParty.hostOnly,
-                        sharing = updatedParty.sharing,
-                        chatHistory = PartyChat.snapshotMessages(),
-                    )
-                    server?.sendTo(peerId, partyJson.encodeToString(snapshot))
-                    broadcastEnvelope(
-                        P2pEnvelope(
-                            type = "members_update",
-                            partyId = updatedParty.id,
-                            senderId = updatedParty.memberId,
-                            members = updatedMembers,
-                            presenceMap = updatedPresence,
-                        ),
-                        excludePeerId = peerId,
-                    )
-                    _events.tryEmit(PartyEvent.MemberJoined(member.displayName))
-                    com.euthopiar.data.notifications.LiveAlertManager.postLiveAlert(
-                        title = "Watch Party • ${updatedParty.code}",
-                        message = "${member.displayName} joined your Watch Party",
-                    )
-                }
-                "leave" -> {
-                    handlePeerRemoval(peerId)
-                }
-                "playback" -> {
-                    val incoming = env.playback ?: return@launch
-                    if (party.hostOnly && env.senderId != party.hostMemberId) return@launch
-                    applyIncomingPlayback(party, incoming)
-                    broadcastEnvelope(env, excludePeerId = peerId)
-                }
-                "presence" -> {
-                    val p = env.presence ?: return@launch
-                    _state.update { it.copy(party = party.copy(presence = party.presence + (p.memberId to p))) }
-                    broadcastEnvelope(env, excludePeerId = peerId)
-                }
-                "chat" -> {
-                    val msg = env.chatMessage ?: return@launch
-                    PartyChat.onRemoteMessage(msg)
-                    broadcastEnvelope(env, excludePeerId = peerId)
-                }
-                "voice", "video" -> {
-                    val payload = env.payload ?: return@launch
-                    if (env.type == "voice") PartyVoice.onRemotePacket(payload) else PartyVideo.onRemotePacket(payload)
-                    broadcastEnvelope(env, excludePeerId = peerId)
-                }
-            }
+    private fun broadcastStream(stream: PartyStream?) {
+        val payload = if (stream != null) {
+            partyJson.encodeToJsonElement(stream).jsonObject
+        } else {
+            buildJsonObject { put("cleared", true) }
         }
+        channel?.send("stream", payload)
     }
 
-    private fun handleServerPeerLeft(peerId: String) {
-        scope.launch {
-            handlePeerRemoval(peerId)
-        }
-    }
-
-    private fun handlePeerRemoval(peerId: String) {
-        val memberId = peerIdToMemberId.remove(peerId) ?: return
-        memberIdToPeerId.remove(memberId)
-        val party = _state.value.party ?: return
-        val departed = party.members.firstOrNull { it.id == memberId }
-        val updatedMembers = party.members.filterNot { it.id == memberId }
-        val updatedPresence = party.presence - memberId
-        _state.update { it.copy(party = party.copy(members = updatedMembers, presence = updatedPresence)) }
-        broadcastEnvelope(
-            P2pEnvelope(
-                type = "members_update",
-                partyId = party.id,
-                senderId = party.memberId,
-                members = updatedMembers,
-                presenceMap = updatedPresence,
-            ),
+    private fun openChannel(partyId: String, memberId: String, accessToken: String?) {
+        channel?.close()
+        val ch = PartyChannel(partyId, memberId, accessToken)
+        channel = ch
+        ch.open(
+            scope = scope,
+            onBroadcast = { event, payload -> handleBroadcast(event, payload) },
+            onConnected = { connected ->
+                scope.launch {
+                    _state.update { st -> st.copy(party = st.party?.copy(connected = connected)) }
+                }
+            },
         )
-        if (departed != null) {
-            _events.tryEmit(PartyEvent.MemberLeft(departed.displayName))
-        }
+        PartyChat.startSession(partyId, memberId)
+        PartyVoice.startSession(partyId, memberId)
+        PartyVideo.startSession(partyId, memberId)
+        startHeartbeatLoop()
     }
 
-    private fun handleClientMessage(text: String) {
-        val env = runCatching { partyJson.decodeFromString(P2pEnvelope.serializer(), text) }.getOrNull() ?: return
+    private fun handleBroadcast(event: String, payload: JsonObject) {
         scope.launch {
-            when (env.type) {
-                "clock_pong" -> {
-                    val t0 = env.t0 ?: return@launch
-                    val serverNow = env.serverNow ?: return@launch
-                    clock.recordSample(t0, serverNow)
-                }
-                "room_full" -> {
-                    _state.update { it.copy(busy = false, error = PartyError.RoomFull) }
-                    tearDownLocked()
-                }
-                "snapshot" -> {
-                    val identity = currentIdentity()
-                    val media = env.media ?: return@launch
-                    val active = ActiveParty(
-                        id = env.partyId,
-                        code = env.code,
-                        memberId = identity.deviceId,
-                        hostMemberId = env.hostMemberId,
-                        isHost = false,
-                        hostOnly = env.hostOnly == true,
-                        sharing = env.sharing == true,
-                        connected = true,
-                        hostAddress = "",
-                        port = 0,
-                        media = media,
-                        members = env.members.orEmpty(),
-                        presence = env.presenceMap.orEmpty(),
-                    )
-                    _state.update { it.copy(party = active, busy = false, error = null) }
-                    env.playback?.let {
-                        localSeq = it.seq
-                        _playback.value = it
-                    }
-                    env.stream?.let {
-                        _sharedStream.value = it
-                        _events.tryEmit(PartyEvent.StreamShared(it))
-                    }
-                    PartyChat.startSession(active.id, active.memberId, env.chatHistory.orEmpty())
-                    PartyVoice.startSession(active.id, active.memberId)
-                    PartyVideo.startSession(active.id, active.memberId)
-                }
+            val party = _state.value.party ?: return@launch
+            when (event) {
                 "playback" -> {
-                    val party = _state.value.party ?: return@launch
-                    val incoming = env.playback ?: return@launch
+                    val incoming = runCatching { partyJson.decodeFromJsonElement(PartyPlayback.serializer(), payload) }.getOrNull() ?: return@launch
                     applyIncomingPlayback(party, incoming)
                 }
-                "media_update" -> {
-                    val party = _state.value.party ?: return@launch
-                    val media = env.media ?: return@launch
+                "media" -> {
+                    val media = runCatching { partyJson.decodeFromJsonElement(PartyMedia.serializer(), payload) }.getOrNull() ?: return@launch
                     _state.update { it.copy(party = party.copy(media = media)) }
-                    env.stream?.let {
-                        _sharedStream.value = it
-                        _events.tryEmit(PartyEvent.StreamShared(it))
-                    }
                 }
-                "stream_update" -> {
-                    val party = _state.value.party ?: return@launch
-                    val sharing = env.sharing ?: party.sharing
-                    _state.update { it.copy(party = party.copy(sharing = sharing)) }
-                    _sharedStream.value = env.stream
-                    env.stream?.let { _events.tryEmit(PartyEvent.StreamShared(it)) }
-                }
-                "members_update" -> {
-                    val party = _state.value.party ?: return@launch
-                    _state.update {
-                        it.copy(
-                            party = party.copy(
-                                members = env.members ?: party.members,
-                                presence = env.presenceMap ?: party.presence,
-                            ),
-                        )
-                    }
+                "stream" -> {
+                    val stream = runCatching { partyJson.decodeFromJsonElement(PartyStream.serializer(), payload) }.getOrNull()
+                    _sharedStream.value = stream
+                    if (stream != null) _events.tryEmit(PartyEvent.StreamShared(stream))
                 }
                 "presence" -> {
-                    val party = _state.value.party ?: return@launch
-                    val p = env.presence ?: return@launch
+                    val p = runCatching { partyJson.decodeFromJsonElement(PartyPresence.serializer(), payload) }.getOrNull() ?: return@launch
                     _state.update { it.copy(party = party.copy(presence = party.presence + (p.memberId to p))) }
                 }
                 "host_only" -> {
-                    val party = _state.value.party ?: return@launch
-                    _state.update { it.copy(party = party.copy(hostOnly = env.hostOnly == true)) }
+                    val ho = payload["host_only"]?.toString()?.toBooleanStrictOrNull() ?: return@launch
+                    _state.update { it.copy(party = party.copy(hostOnly = ho)) }
                 }
                 "chat" -> {
-                    env.chatMessage?.let { PartyChat.onRemoteMessage(it) }
+                    val msg = runCatching { partyJson.decodeFromJsonElement(PartyChatMessage.serializer(), payload) }.getOrNull() ?: return@launch
+                    PartyChat.onRemoteMessage(msg)
                 }
-                "voice" -> {
-                    env.payload?.let { PartyVoice.onRemotePacket(it) }
-                }
-                "video" -> {
-                    env.payload?.let { PartyVideo.onRemotePacket(it) }
-                }
+                "voice" -> PartyVoice.onRemotePacket(payload)
+                "video" -> PartyVideo.onRemotePacket(payload)
                 "kick" -> {
-                    _state.update { it.copy(error = PartyError.RemovedByHost) }
-                    tearDownLocked()
+                    val target = payload["member_id"]?.toString()?.trim('"')
+                    if (target == party.memberId) {
+                        _state.update { it.copy(error = PartyError.RemovedByHost) }
+                        tearDownLocked()
+                    }
                 }
                 "end" -> {
                     _state.update { it.copy(error = PartyError.RoomEnded) }
                     tearDownLocked()
                 }
+            }
+        }
+    }
+
+    private fun applySnapshot(snap: PartySnapshotDto, isHostOverride: Boolean? = null) {
+        val media = snap.media ?: PartyMedia(type = "movie", metaId = "party", metaType = "movie", title = "Watch Party")
+        val isHost = isHostOverride ?: (snap.hostMemberId == snap.memberId)
+        val prevMembers = _state.value.party?.members.orEmpty().map { it.id }.toSet()
+        val active = ActiveParty(
+            id = snap.partyId,
+            code = snap.code,
+            memberId = snap.memberId,
+            hostMemberId = snap.hostMemberId,
+            isHost = isHost,
+            hostOnly = snap.hostOnly,
+            sharing = snap.stream != null || isHost,
+            connected = true,
+            hostAddress = "",
+            port = 0,
+            media = media,
+            members = snap.members,
+            presence = _state.value.party?.presence.orEmpty(),
+            maxMembers = snap.maxMembers,
+        )
+        _state.update { it.copy(party = active, busy = false, error = null) }
+        snap.playback?.let {
+            localSeq = maxOf(localSeq, it.seq)
+            _playback.value = it
+        }
+        snap.stream?.let {
+            _sharedStream.value = it
+            _events.tryEmit(PartyEvent.StreamShared(it))
+        }
+        if (prevMembers.isNotEmpty()) {
+            val joined = snap.members.filter { it.id !in prevMembers }
+            joined.forEach { m ->
+                _events.tryEmit(PartyEvent.MemberJoined(m.displayName))
+                LiveAlertManager.postLiveAlert(
+                    title = "Watch Party • ${snap.code}",
+                    message = "${m.displayName} joined your Watch Party",
+                )
             }
         }
     }
@@ -774,52 +426,46 @@ object PartyRepository {
         }
     }
 
-    private fun startClockSyncLoop() {
+    private fun startHeartbeatLoop() {
+        heartbeatJob?.cancel()
+        heartbeatJob = scope.launch {
+            while (isActive) {
+                delay(15_000L)
+                val party = _state.value.party ?: break
+                val token = currentAccessToken()
+                runCatching {
+                    val snap = PartyApi.heartbeat(party.id, currentIdentity().deviceId, token)
+                    if (!snap.error.isNullOrBlank()) {
+                        _state.update { it.copy(error = PartyError.RoomEnded) }
+                        tearDownLocked()
+                    } else {
+                        applySnapshot(snap, isHostOverride = party.isHost)
+                    }
+                }
+            }
+        }
         clockSyncJob?.cancel()
         clockSyncJob = scope.launch {
-            while (isActive && client != null) {
-                sendClientEnvelope(
-                    P2pEnvelope(
-                        type = "clock_ping",
-                        t0 = SystemClock.elapsedRealtime(),
-                    ),
-                )
-                delay(if (clock.isSynced) 15_000L else 1_500L)
+            while (isActive) {
+                delay(30_000L)
+                syncServerClock(currentAccessToken())
             }
         }
     }
 
-    private fun broadcastEnvelope(envelope: P2pEnvelope, excludePeerId: String? = null) {
-        val text = partyJson.encodeToString(envelope)
-        server?.broadcast(text, excludePeerId)
-    }
-
-    private fun sendClientEnvelope(envelope: P2pEnvelope) {
-        client?.send(partyJson.encodeToString(envelope))
-    }
-
-    private fun buildPreview(): PartyPreview {
-        val party = _state.value.party ?: return PartyPreview(error = "No active room")
-        return PartyPreview(
-            partyId = party.id,
-            code = party.code,
-            media = party.media,
-            host = party.members.firstOrNull { it.id == party.hostMemberId },
-            members = party.members.size,
-            maxMembers = party.maxMembers,
-        )
+    private suspend fun syncServerClock(accessToken: String?) {
+        val t0 = SystemClock.elapsedRealtime()
+        val serverNow = runCatching { PartyApi.clock(accessToken) }.getOrNull() ?: return
+        clock.recordSample(t0, serverNow)
     }
 
     private fun tearDownLocked() {
+        heartbeatJob?.cancel()
+        heartbeatJob = null
         clockSyncJob?.cancel()
         clockSyncJob = null
-        nsdDiscovery?.unregisterRoom()
-        server?.stop()
-        server = null
-        client?.close()
-        client = null
-        peerIdToMemberId.clear()
-        memberIdToPeerId.clear()
+        channel?.close()
+        channel = null
         clock.reset()
         localSeq = 0L
         _playback.value = null
@@ -830,13 +476,18 @@ object PartyRepository {
         PartyVideo.endSession()
     }
 
+    private suspend fun currentAccessToken(): String? {
+        val ctx = appContext ?: return null
+        return runCatching { PreferencesRepository.getInstance(ctx).supabaseSession.first()?.accessToken }.getOrNull()
+    }
+
     private fun currentIdentity(): PartyIdentity {
         val ctx = appContext
         val profile = ctx?.let { runCatching { ProfileManager.getInstance(it).activeProfile.value }.getOrNull() }
         val deviceId = ctx?.let {
             runCatching { Settings.Secure.getString(it.contentResolver, Settings.Secure.ANDROID_ID) }.getOrNull()
         }?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
-        val displayName = profile?.name?.takeIf { it.isNotBlank() } ?: "Euthopiar User"
+        val displayName = profile?.name?.takeIf { it.isNotBlank() } ?: "NavPlay User"
         val avatarId = profile?.avatarId ?: "default1"
         val glow = getAvatarGlowColor(avatarId)
         val hex = String.format("#%06X", (0xFFFFFF and glow.value.toInt()))
