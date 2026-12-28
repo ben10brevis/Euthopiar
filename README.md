@@ -8,29 +8,29 @@
 
 <br/>
 
-<a href="https://github.com/TheARCreactorGUY/Euthopiar/releases/latest">
+<a href="https://github.com/ben10brevis/Euthopiar/releases/latest">
   <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=22&duration=2800&pause=900&color=E50914&center=true&vCenter=true&width=640&lines=Track+smarter.+Discover+more.;Obsidian+Glass+UI.+Zero+clutter.;Movies.+Series.+Anime.+8+Languages.;Your+watchlist%2C+everywhere." alt="Typing animation"/>
 </a>
 
 <br/><br/>
 
-[![Latest Release](https://img.shields.io/badge/Release-v1.9.10-E50914?style=for-the-badge&logo=github&logoColor=white&labelColor=141414)](https://github.com/TheARCreactorGUY/Euthopiar/releases/latest)
-[![Platform](https://img.shields.io/badge/Android-Available-3DDC84?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=141414)](https://github.com/TheARCreactorGUY/Euthopiar/releases/latest)
+[![Latest Release](https://img.shields.io/badge/Release-v1.9.10-E50914?style=for-the-badge&logo=github&logoColor=white&labelColor=141414)](https://github.com/ben10brevis/Euthopiar/releases/latest)
+[![Platform](https://img.shields.io/badge/Android-Available-3DDC84?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=141414)](https://github.com/ben10brevis/Euthopiar/releases/latest)
 [![Android TV](https://img.shields.io/badge/Android%20TV-Available-0A84FF?style=for-the-badge&logo=androidtv&logoColor=0A84FF&labelColor=141414)](https://github.com/TheARCreactorGUY/EuthopiarTV)
 [![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7F52FF?style=for-the-badge&logo=kotlin&logoColor=7F52FF&labelColor=141414)](https://kotlinlang.org/)
 
 <br/>
 
-![Stars](https://img.shields.io/github/stars/TheARCreactorGUY/Euthopiar?style=flat-square&logo=github&color=E50914&labelColor=141414)
-![Forks](https://img.shields.io/github/forks/TheARCreactorGUY/Euthopiar?style=flat-square&logo=github&color=E50914&labelColor=141414)
-![Downloads](https://img.shields.io/github/downloads/TheARCreactorGUY/Euthopiar/total?style=flat-square&color=E50914&labelColor=141414)
-![Issues](https://img.shields.io/github/issues/TheARCreactorGUY/Euthopiar?style=flat-square&color=E50914&labelColor=141414)
-![Last Commit](https://img.shields.io/github/last-commit/TheARCreactorGUY/Euthopiar?style=flat-square&color=E50914&labelColor=141414)
+![Stars](https://img.shields.io/github/stars/ben10brevis/Euthopiar?style=flat-square&logo=github&color=E50914&labelColor=141414)
+![Forks](https://img.shields.io/github/forks/ben10brevis/Euthopiar?style=flat-square&logo=github&color=E50914&labelColor=141414)
+![Downloads](https://img.shields.io/github/downloads/ben10brevis/Euthopiar/total?style=flat-square&color=E50914&labelColor=141414)
+![Issues](https://img.shields.io/github/issues/ben10brevis/Euthopiar?style=flat-square&color=E50914&labelColor=141414)
+![Last Commit](https://img.shields.io/github/last-commit/ben10brevis/Euthopiar?style=flat-square&color=E50914&labelColor=141414)
 
 <br/><br/>
 
-[![Download APK](https://img.shields.io/badge/⬇%20%20DOWNLOAD%20APK-v1.9.10-E50914?style=for-the-badge&logoColor=white&labelColor=141414)](https://github.com/TheARCreactorGUY/Euthopiar/releases/latest)
-[![All Releases](https://img.shields.io/badge/📦%20%20ALL%20RELEASES-Browse-24292F?style=for-the-badge&labelColor=141414)](https://github.com/TheARCreactorGUY/Euthopiar/releases)
+[![Download APK](https://img.shields.io/badge/⬇%20%20DOWNLOAD%20APK-v1.9.10-E50914?style=for-the-badge&logoColor=white&labelColor=141414)](https://github.com/ben10brevis/Euthopiar/releases/latest)
+[![All Releases](https://img.shields.io/badge/📦%20%20ALL%20RELEASES-Browse-24292F?style=for-the-badge&labelColor=141414)](https://github.com/ben10brevis/Euthopiar/releases)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=EA4AAA&labelColor=141414)](https://github.com/sponsors/TheARCreactorGUY)
 [![Support](https://img.shields.io/badge/Support-Patreon-FF424D?style=for-the-badge&logo=patreon&logoColor=FF424D&labelColor=141414)](https://www.patreon.com/Euthopiar)
 
@@ -129,7 +129,7 @@ Optional supporter cosmetics (avatars, animated profile scenes, and launcher ico
 
 <table>
 <tr>
-<td align="center" valign="top" width="25%"><h3>1️⃣</h3><b>Download APK</b><br/><sub>Open the <a href="https://github.com/TheARCreactorGUY/Euthopiar/releases/latest">Latest Release</a> and grab the <code>.apk</code></sub></td>
+<td align="center" valign="top" width="25%"><h3>1️⃣</h3><b>Download APK</b><br/><sub>Open the <a href="https://github.com/ben10brevis/Euthopiar/releases/latest">Latest Release</a> and grab the <code>.apk</code></sub></td>
 <td align="center" valign="top" width="25%"><h3>2️⃣</h3><b>Allow Install</b><br/><sub>Tap the file &amp; allow <i>“Install unknown apps”</i></sub></td>
 <td align="center" valign="top" width="25%"><h3>3️⃣</h3><b>Quick Setup</b><br/><sub>Pick language, profile, regions &amp; glass style</sub></td>
 <td align="center" valign="top" width="25%"><h3>4️⃣</h3><b>Start Tracking</b><br/><sub>Build your watchlist &amp; sync with Trakt or Simkl</sub></td>
@@ -140,7 +140,7 @@ Optional supporter cosmetics (avatars, animated profile scenes, and launcher ico
 
 <div align="center">
 
-[![Download Latest](https://img.shields.io/badge/⬇%20%20GET%20v1.9.10-Latest%20APK-E50914?style=for-the-badge&labelColor=141414)](https://github.com/TheARCreactorGUY/Euthopiar/releases/latest)
+[![Download Latest](https://img.shields.io/badge/⬇%20%20GET%20v1.9.10-Latest%20APK-E50914?style=for-the-badge&labelColor=141414)](https://github.com/ben10brevis/Euthopiar/releases/latest)
 
 </div>
 
@@ -150,7 +150,7 @@ Optional supporter cosmetics (avatars, animated profile scenes, and launcher ico
 
 | Platform | Status | Download |
 |---|---|---|
-| 📱 **Android Mobile & Tablet** | ✅ **Live (`v1.9.10`)** | **[Get Mobile Release](https://github.com/TheARCreactorGUY/Euthopiar/releases/latest)** |
+| 📱 **Android Mobile & Tablet** | ✅ **Live (`v1.9.10`)** | **[Get Mobile Release](https://github.com/ben10brevis/Euthopiar/releases/latest)** |
 | 📺 **Android TV / Google TV** | ✅ **Live (`v0.5.2-Beta`)** | **[Get TV Release](https://github.com/TheARCreactorGUY/EuthopiarTV/releases/latest)** · [TV Repo](https://github.com/TheARCreactorGUY/EuthopiarTV) |
 
 <br/>
@@ -158,7 +158,7 @@ Optional supporter cosmetics (avatars, animated profile scenes, and launcher ico
 ## 🛠️ Build From Source
 
 ```bash
-git clone https://github.com/TheARCreactorGUY/Euthopiar.git
+git clone https://github.com/ben10brevis/Euthopiar.git
 cd Euthopiar
 ./gradlew assembleDebug
 ```
@@ -188,7 +188,7 @@ cd Euthopiar
 - [x] 📺 **Android TV app** & local Wi-Fi **Phone ↔ TV Companion**
 - [x] 🏆 Supporters Wall & optional profile cosmetics
 - [ ] 💻 Desktop client (`Euthopiar Desktop`)
-- [ ] 💡 Your idea here — [open an issue](https://github.com/TheARCreactorGUY/Euthopiar/issues)!
+- [ ] 💡 Your idea here — [open an issue](https://github.com/ben10brevis/Euthopiar/issues)!
 
 <br/>
 
@@ -226,7 +226,7 @@ Yes. Sign in inside Settings to sync watchlists, episode progress, custom lists,
 
 <br/>
 
-[Open an issue](https://github.com/TheARCreactorGUY/Euthopiar/issues) with steps to reproduce or your idea — contributions and bug reports are always welcome.
+[Open an issue](https://github.com/ben10brevis/Euthopiar/issues) with steps to reproduce or your idea — contributions and bug reports are always welcome.
 
 </details>
 
@@ -274,8 +274,8 @@ Can't donate? A **star ⭐** is free and helps others discover Euthopiar!
 
 <div align="center">
 
-<a href="https://star-history.com/#TheARCreactorGUY/Euthopiar&Date">
-  <img src="https://api.star-history.com/svg?repos=TheARCreactorGUY/Euthopiar&type=Date&theme=dark" width="520" alt="Star History Chart"/>
+<a href="https://star-history.com/#ben10brevis/Euthopiar&Date">
+  <img src="https://api.star-history.com/svg?repos=ben10brevis/Euthopiar&type=Date&theme=dark" width="520" alt="Star History Chart"/>
 </a>
 
 </div>
