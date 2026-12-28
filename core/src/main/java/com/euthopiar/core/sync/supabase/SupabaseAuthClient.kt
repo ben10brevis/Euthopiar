@@ -106,8 +106,20 @@ class SupabaseAuthClient(
         }
     }
 
-    private fun mapToSession(resp: SupabaseAuthTokenResponse): SupabaseSession {
-        val user = resp.user
+    private fun mapToSession(resp: SupabaseAuthTokenResponse): SupabaseSession =
+        buildSession(
+            accessToken = resp.accessToken,
+            refreshToken = resp.refreshToken,
+            expiresIn = resp.expiresIn,
+            user = resp.user
+        )
+
+    private fun buildSession(
+        accessToken: String,
+        refreshToken: String,
+        expiresIn: Long,
+        user: SupabaseAuthUserResponse?
+    ): SupabaseSession {
         val meta = user?.userMetadata
         val displayName = meta?.get("full_name")?.jsonPrimitive?.content
             ?: meta?.get("name")?.jsonPrimitive?.content
@@ -115,13 +127,11 @@ class SupabaseAuthClient(
         val avatarUrl = meta?.get("avatar_url")?.jsonPrimitive?.content
             ?: meta?.get("picture")?.jsonPrimitive?.content
         val now = System.currentTimeMillis()
-        val expiresAtMs = now + (resp.expiresIn * 1000L)
-
         return SupabaseSession(
-            accessToken = resp.accessToken,
-            refreshToken = resp.refreshToken,
-            expiresIn = resp.expiresIn,
-            expiresAtMs = expiresAtMs,
+            accessToken = accessToken,
+            refreshToken = refreshToken,
+            expiresIn = expiresIn,
+            expiresAtMs = now + (expiresIn * 1000L),
             userId = user?.id ?: "",
             email = user?.email,
             displayName = displayName,
@@ -149,24 +159,13 @@ class SupabaseAuthClient(
                     return@withContext Result.failure(IOException("Fetch user failed [HTTP ${response.code}]: $err"))
                 }
                 val raw = response.body?.string() ?: ""
-                val user = json.decodeFromString<SupabaseUser>(raw)
-                val meta = user.userMetadata
-                val displayName = meta?.get("full_name")?.jsonPrimitive?.content
-                    ?: meta?.get("name")?.jsonPrimitive?.content
-                    ?: user.email?.substringBefore("@")
-                val avatarUrl = meta?.get("avatar_url")?.jsonPrimitive?.content
-                    ?: meta?.get("picture")?.jsonPrimitive?.content
-                val now = System.currentTimeMillis()
+                val user = json.decodeFromString<SupabaseAuthUserResponse>(raw)
                 Result.success(
-                    SupabaseSession(
+                    buildSession(
                         accessToken = accessToken,
                         refreshToken = refreshToken,
                         expiresIn = expiresIn,
-                        expiresAtMs = now + (expiresIn * 1000L),
-                        userId = user.id,
-                        email = user.email,
-                        displayName = displayName,
-                        avatarUrl = avatarUrl
+                        user = user
                     )
                 )
             }
