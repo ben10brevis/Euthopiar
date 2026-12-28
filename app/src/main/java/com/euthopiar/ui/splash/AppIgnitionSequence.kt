@@ -754,7 +754,7 @@ fun AppIgnitionSequence(
     }
 
     val semanticsModifier = if (!isTouchUnlocked && phase != AppIgnitionPhase.TIMEOUT_RECOVERY) {
-        Modifier.clearAndSetSemantics { contentDescription = "Loading Euthopiar" }
+        Modifier.clearAndSetSemantics { contentDescription = "Loading NavPlay" }
     } else {
         Modifier
     }
@@ -1205,7 +1205,7 @@ fun AppIgnitionSequence(
         // 2. Harmonized EUTHOPIAR Wordmark (exact TopHeaderBar.kt typography: AppFontFamily Medium 0.20em)
         val wordmarkTopDp = with(density) { (lockupTopPx + svgHDp.value * density.density + wmGapDp.value * density.density).toDp() }
         Text(
-            text = "EUTHOPIAR",
+            text = "NAVPLAY",
             fontFamily = AppFontFamily,
             fontWeight = FontWeight.Medium,
             fontSize = wmSp,

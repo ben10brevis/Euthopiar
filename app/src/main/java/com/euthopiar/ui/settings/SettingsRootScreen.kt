@@ -574,48 +574,6 @@ fun SettingsRootScreen(
                         SettingsRowHairline()
                     }
 
-                    item(key = "row_gifts") {
-                        Box(
-                            modifier = Modifier.gpuStaggeredEntrance(
-                                key = "row_gifts",
-                                index = 6,
-                                revealedKeys = revealedKeys
-                            )
-                        ) {
-                            SettingsHairlineRow(
-                                title = stringResource(SettingsPage.Gifts.titleRes),
-                                subtitle = if (unopenedGiftsCount == 1) {
-                                    stringResource(R.string.settings_gifts_waiting_one)
-                                } else if (unopenedGiftsCount > 1) {
-                                    stringResource(R.string.settings_gifts_waiting_many, unopenedGiftsCount)
-                                } else {
-                                    stringResource(SettingsPage.Gifts.subtitleRes)
-                                },
-                                icon = SettingsPage.Gifts.icon,
-                                onClick = { onNavigateToPage(SettingsPage.Gifts.route) }
-                            )
-                        }
-                        SettingsRowHairline()
-                    }
-
-                    item(key = "row_supporters") {
-                        Box(
-                            modifier = Modifier.gpuStaggeredEntrance(
-                                key = "row_supporters",
-                                index = 6,
-                                revealedKeys = revealedKeys
-                            )
-                        ) {
-                            SettingsHairlineRow(
-                                title = stringResource(SettingsPage.Supporters.titleRes),
-                                subtitle = stringResource(SettingsPage.Supporters.subtitleRes),
-                                icon = SettingsPage.Supporters.icon,
-                                onClick = { onNavigateToPage(SettingsPage.Supporters.route) }
-                            )
-                        }
-                        SettingsRowHairline()
-                    }
-
                     item(key = "row_tv_companion") {
                         Box(
                             modifier = Modifier.gpuStaggeredEntrance(

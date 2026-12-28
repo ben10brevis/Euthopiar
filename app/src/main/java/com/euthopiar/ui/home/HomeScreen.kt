@@ -950,14 +950,7 @@ fun HomeScreen(
                     onDismiss = { updateManager.dismissBannerForSession() }
                 )
             }
-            if (onOpenGiftBox != null) {
-                Box(modifier = Modifier.adaptiveHorizontalSafePadding()) {
-                    com.euthopiar.ui.gifts.HomeGiftBanner(
-                        onOpenGiftBox = onOpenGiftBox,
-                        hazeState = if (isPreviewActive) null else homeHazeState
-                    )
-                }
-            }
+            // Home gift banner removed for NavPlay clean build
         }
 
         // Single selected provider logo button in top-right (logo-only, default All).
@@ -1202,7 +1195,7 @@ fun HomeScreen(
         }
 
         // Home Donation Reminder Popup
-        if (showDonationDialog && !showUpdateDialog) {
+        if (false && showDonationDialog && !showUpdateDialog) {
             DonationReminderDialog(
                 hazeState = homeHazeState,
                 onDismiss = { showDonationDialog = false }

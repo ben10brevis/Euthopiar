@@ -11,7 +11,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.euthopiar"
+        applicationId = "com.navplay.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 28

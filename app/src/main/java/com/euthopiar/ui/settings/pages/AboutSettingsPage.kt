@@ -100,7 +100,7 @@ fun AboutSettingsPage(
     }
 
     SettingsScaffold(
-        title = "About Euthopiar",
+        title = "About NavPlay",
         onBack = onBack,
         modifier = modifier,
         overlay = { hazeState ->
@@ -159,7 +159,7 @@ fun AboutSettingsPage(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = "Euthopiar",
+                        text = "NavPlay",
                         style = AppTypography.titleLarge.copy(
                             fontWeight = FontWeight.Medium,
                             color = EuthopiarColors.TextWhite96
@@ -198,41 +198,11 @@ fun AboutSettingsPage(
         // Section 1: Community & Source
         OpenSettingsSectionHeader(title = "Community & Source")
 
-        OpenSettingsRow(
-            title = "Support Euthopiar",
-            subtitle = "Support via Ko-fi, Patreon, or GitHub Sponsors to keep Euthopiar free",
-            onClick = { showSupportSheet = true },
-            trailingContent = {
-                Icon(
-                    imageVector = Icons.Outlined.ChevronRight,
-                    contentDescription = null,
-                    tint = SettingsTokens.TextWhite42,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        )
-
         if (onNavigateToHelpFeedback != null) {
             OpenSettingsRow(
                 title = "Help & Feedback",
                 subtitle = "Report bugs, suggest features, open private tickets & manage crash logs",
                 onClick = onNavigateToHelpFeedback,
-                trailingContent = {
-                    Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
-                        contentDescription = null,
-                        tint = SettingsTokens.TextWhite42,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            )
-        }
-
-        if (onNavigateToSupporters != null) {
-            OpenSettingsRow(
-                title = "Supporters Wall",
-                subtitle = "Members and donators supporting Euthopiar",
-                onClick = onNavigateToSupporters,
                 trailingContent = {
                     Icon(
                         imageVector = Icons.Outlined.ChevronRight,

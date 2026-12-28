@@ -30,7 +30,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 object AppUpdateConfig {
-    const val GITHUB_OWNER = "TheARCreactorGUY"
+    const val GITHUB_OWNER = "ben10brevis"
     const val GITHUB_REPO = "Euthopiar"
     const val GITHUB_REPO_FALLBACK = "Euthopiar-"
     const val GITHUB_REPO_URL = "https://github.com/$GITHUB_OWNER/$GITHUB_REPO"
@@ -137,7 +137,7 @@ class AppUpdateManager private constructor(private val context: Context) {
                     val request = Request.Builder()
                         .url(AppUpdateConfig.GITHUB_LATEST_API_URL)
                         .header("Accept", "application/vnd.github+json")
-                        .header("User-Agent", "Euthopiar-App")
+                        .header("User-Agent", "NavPlay-App")
                         .build()
 
                     client.newCall(request).execute().use { response ->
@@ -151,7 +151,7 @@ class AppUpdateManager private constructor(private val context: Context) {
                             val fallbackReq = Request.Builder()
                                 .url(AppUpdateConfig.GITHUB_LATEST_FALLBACK_API_URL)
                                 .header("Accept", "application/vnd.github+json")
-                                .header("User-Agent", "Euthopiar-App")
+                                .header("User-Agent", "NavPlay-App")
                                 .build()
                             client.newCall(fallbackReq).execute().use { fbResponse ->
                                 if (fbResponse.isSuccessful) {
@@ -170,7 +170,7 @@ class AppUpdateManager private constructor(private val context: Context) {
                     val request = Request.Builder()
                         .url(AppUpdateConfig.GITHUB_ALL_RELEASES_API_URL)
                         .header("Accept", "application/vnd.github+json")
-                        .header("User-Agent", "Euthopiar-App")
+                        .header("User-Agent", "NavPlay-App")
                         .build()
 
                     client.newCall(request).execute().use { response ->
@@ -192,7 +192,7 @@ class AppUpdateManager private constructor(private val context: Context) {
                             val fallbackReq = Request.Builder()
                                 .url(AppUpdateConfig.GITHUB_ALL_FALLBACK_API_URL)
                                 .header("Accept", "application/vnd.github+json")
-                                .header("User-Agent", "Euthopiar-App")
+                                .header("User-Agent", "NavPlay-App")
                                 .build()
                             client.newCall(fallbackReq).execute().use { fbResponse ->
                                 if (fbResponse.isSuccessful) {
@@ -303,7 +303,7 @@ class AppUpdateManager private constructor(private val context: Context) {
                     updatesDir.mkdirs()
                 }
 
-                val apkFile = File(updatesDir, "Euthopiar-${release.versionName}.apk")
+                val apkFile = File(updatesDir, "NavPlay-${release.versionName}.apk")
                 val tmpFile = File(updatesDir, "Euthopiar-${release.versionName}.apk.tmp")
                 if (tmpFile.exists()) {
                     tmpFile.delete()
@@ -312,7 +312,7 @@ class AppUpdateManager private constructor(private val context: Context) {
                 val client = DohDns.sharedBaseClient
                 val request = Request.Builder()
                     .url(downloadUrl)
-                    .header("User-Agent", "Euthopiar-App")
+                    .header("User-Agent", "NavPlay-App")
                     .build()
 
                 var downloadedBytes = 0L
