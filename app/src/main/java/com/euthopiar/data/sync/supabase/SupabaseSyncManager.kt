@@ -316,6 +316,61 @@ class SupabaseSyncManager private constructor(
      * Enforces a strict "Restore-First, Push-Second" sequence so signing into a fresh app
      * never overwrites existing cloud backups.
      */
+    private var pendingBrowserOAuth: CompletableDeferred<Result<SupabaseSession>>? = null
+
+    fun completeBrowserOAuthFromUri(uri: android.net.Uri) {
+        val deferred = pendingBrowserOAuth ?: return
+        val fragment = uri.fragment.orEmpty()
+        val query = uri.encodedQuery.orEmpty()
+        val rawParams = if (fragment.isNotBlank()) fragment else query
+        val params = rawParams.split("&").mapNotNull { part ->
+            val eq = part.indexOf('=')
+            if (eq <= 0) null else {
+                android.net.Uri.decode(part.substring(0, eq)) to android.net.Uri.decode(part.substring(eq + 1))
+            }
+        }.toMap()
+
+        val error = params["error_description"] ?: params["error"]
+        if (!error.isNullOrBlank()) {
+            deferred.complete(Result.failure(Exception("Google OAuth error: $error")))
+            return
+        }
+        val accessToken = params["access_token"]
+        val refreshToken = params["refresh_token"].orEmpty()
+        val expiresIn = params["expires_in"]?.toLongOrNull() ?: 3600L
+        if (accessToken.isNullOrBlank()) {
+            deferred.complete(Result.failure(Exception("Missing access token in OAuth callback.")))
+            return
+        }
+        scope.launch {
+            val res = authClient.fetchUserSession(accessToken, refreshToken, expiresIn)
+            deferred.complete(res)
+        }
+    }
+
+    private suspend fun signInWithBrowserOAuth(activity: Activity): Result<SupabaseSession> {
+        val baseUrl = BuildConfig.SUPABASE_URL.trim().trimEnd('/')
+        val redirectTo = android.net.Uri.encode("navplay://auth/supabase")
+        val authUrl = "$baseUrl/auth/v1/authorize?provider=google&redirect_to=$redirectTo"
+        val deferred = CompletableDeferred<Result<SupabaseSession>>()
+        pendingBrowserOAuth?.cancel()
+        pendingBrowserOAuth = deferred
+        return try {
+            withContext(Dispatchers.Main) {
+                val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(authUrl)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                activity.startActivity(intent)
+            }
+            withTimeoutOrNull(120_000L) { deferred.await() }
+                ?: Result.failure(Exception("Browser sign-in timed out."))
+        } catch (e: Exception) {
+            Result.failure(e)
+        } finally {
+            if (pendingBrowserOAuth === deferred) pendingBrowserOAuth = null
+        }
+    }
+
     suspend fun signInWithGoogle(activity: Activity): Result<SupabaseSession> = withContext(Dispatchers.IO) {
         try {
             val serverClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID
@@ -347,28 +402,30 @@ class SupabaseSyncManager private constructor(
                 rawNonce = rawNonce,
                 hashedNonce = hashedNonce
             )
-            if (tokenPairResult.isFailure) {
-                return@withContext Result.failure(
-                    tokenPairResult.exceptionOrNull() ?: Exception("Google sign-in unavailable")
-                )
-            }
-            val (idToken, effectiveRawNonce) = tokenPairResult.getOrThrow()
-
-            // Read previous synced user ID BEFORE setSupabaseSession overwrites it
-            val lastUserId = preferencesRepository.supabaseLastSyncedUserId.first()
-
-            var authResult = authClient.signInWithGoogleIdToken(idToken, effectiveRawNonce)
-            if (authResult.isFailure && effectiveRawNonce != null) {
-                val msg = authResult.exceptionOrNull()?.message.orEmpty().lowercase()
-                if (msg.contains("nonce")) {
-                    Log.w(TAG, "Supabase nonce mismatch; retrying Google ID token exchange without nonce")
-                    authResult = authClient.signInWithGoogleIdToken(idToken, null)
+            var authResult: Result<SupabaseSession> = if (tokenPairResult.isSuccess) {
+                val (idToken, effectiveRawNonce) = tokenPairResult.getOrThrow()
+                var exchange = authClient.signInWithGoogleIdToken(idToken, effectiveRawNonce)
+                if (exchange.isFailure && effectiveRawNonce != null) {
+                    val msg = exchange.exceptionOrNull()?.message.orEmpty().lowercase()
+                    if (msg.contains("nonce")) {
+                        Log.w(TAG, "Supabase nonce mismatch; retrying Google ID token exchange without nonce")
+                        exchange = authClient.signInWithGoogleIdToken(idToken, null)
+                    }
                 }
+                exchange
+            } else {
+                val errMsg = tokenPairResult.exceptionOrNull()?.message.orEmpty()
+                if (errMsg == "USER_EXPLICIT_CANCEL") {
+                    return@withContext Result.failure(Exception("Sign in cancelled by user"))
+                }
+                Log.w(TAG, "Native Google Sign-In unavailable ($errMsg); falling back to Browser OAuth")
+                signInWithBrowserOAuth(activity)
             }
             if (authResult.isFailure) {
                 return@withContext Result.failure(authResult.exceptionOrNull() ?: Exception("Supabase Auth failed"))
             }
 
+            val lastUserId = preferencesRepository.supabaseLastSyncedUserId.first()
             val session = authResult.getOrThrow()
             sessionGeneration.incrementAndGet()
             isInitialRestoreInProgress.set(true)
@@ -445,6 +502,7 @@ class SupabaseSyncManager private constructor(
 
         var lastCredentialFailure: Exception? = null
         for (option in credentialOptions) {
+            val attemptStart = SystemClock.elapsedRealtime()
             val attempt = requestCredentialOption(activity, option)
             if (attempt.isSuccess) {
                 val idToken = extractGoogleIdToken(attempt.getOrThrow())
@@ -455,8 +513,15 @@ class SupabaseSyncManager private constructor(
                 continue
             }
             val err = attempt.exceptionOrNull()
+            val elapsedMs = SystemClock.elapsedRealtime() - attemptStart
             if (err is GetCredentialCancellationException) {
-                return Result.failure(Exception("Sign in cancelled by user"))
+                // Instant (<1200ms) cancellation is usually a system/SHA-1/provider rejection, not user cancel.
+                if (elapsedMs >= 1200L) {
+                    return Result.failure(Exception("USER_EXPLICIT_CANCEL"))
+                }
+                Log.w(TAG, "Instant CredentialManager cancel (${elapsedMs}ms); trying next fallback")
+                lastCredentialFailure = err
+                continue
             }
             if (err is Exception) {
                 Log.w(TAG, "CredentialManager tier (${option::class.java.simpleName}) failed; trying next fallback", err)

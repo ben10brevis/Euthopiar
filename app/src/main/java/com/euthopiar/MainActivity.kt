@@ -446,7 +446,18 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-        if (uri.scheme?.equals("Euthopiar", ignoreCase = true) == true &&
+        if ((uri.scheme?.equals("navplay", ignoreCase = true) == true ||
+                uri.scheme?.equals("Euthopiar", ignoreCase = true) == true) &&
+            uri.host?.equals("auth", ignoreCase = true) == true &&
+            uri.path?.startsWith("/supabase") == true
+        ) {
+            intent.data = null
+            com.euthopiar.data.sync.supabase.SupabaseSyncManager.getInstance(applicationContext)
+                .completeBrowserOAuthFromUri(uri)
+            return
+        }
+        if ((uri.scheme?.equals("navplay", ignoreCase = true) == true ||
+                uri.scheme?.equals("Euthopiar", ignoreCase = true) == true) &&
             uri.host.equals("auth", ignoreCase = true) &&
             uri.path?.startsWith("/simkl") == true
         ) {

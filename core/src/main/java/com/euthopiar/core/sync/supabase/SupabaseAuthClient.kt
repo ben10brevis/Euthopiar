@@ -129,6 +129,52 @@ class SupabaseAuthClient(
         )
     }
 
+    suspend fun fetchUserSession(
+        accessToken: String,
+        refreshToken: String,
+        expiresIn: Long = 3600L
+    ): Result<SupabaseSession> = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url("$supabaseUrl/auth/v1/user")
+                .header("apikey", anonKey)
+                .header("Authorization", "Bearer $accessToken")
+                .get()
+                .build()
+
+            httpClient.newCall(request).execute().use { response ->
+                updateClockSkew(response.header("Date"))
+                if (!response.isSuccessful) {
+                    val err = response.body?.string() ?: ""
+                    return@withContext Result.failure(IOException("Fetch user failed [HTTP ${response.code}]: $err"))
+                }
+                val raw = response.body?.string() ?: ""
+                val user = json.decodeFromString<SupabaseUser>(raw)
+                val meta = user.userMetadata
+                val displayName = meta?.get("full_name")?.jsonPrimitive?.content
+                    ?: meta?.get("name")?.jsonPrimitive?.content
+                    ?: user.email?.substringBefore("@")
+                val avatarUrl = meta?.get("avatar_url")?.jsonPrimitive?.content
+                    ?: meta?.get("picture")?.jsonPrimitive?.content
+                val now = System.currentTimeMillis()
+                Result.success(
+                    SupabaseSession(
+                        accessToken = accessToken,
+                        refreshToken = refreshToken,
+                        expiresIn = expiresIn,
+                        expiresAtMs = now + (expiresIn * 1000L),
+                        userId = user.id,
+                        email = user.email,
+                        displayName = displayName,
+                        avatarUrl = avatarUrl
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     private fun updateClockSkew(dateHeader: String?) {
         if (dateHeader.isNullOrBlank()) return
         try {

@@ -78,6 +78,14 @@
                     android:host="auth"
                     android:pathPrefix="/trakt" />
                 <data
+                    android:scheme="NavPlay"
+                    android:host="auth"
+                    android:pathPrefix="/supabase" />
+                <data
+                    android:scheme="navplay"
+                    android:host="auth"
+                    android:pathPrefix="/supabase" />
+                <data
                     android:scheme="http"
                     android:host="localhost" />
                 <data
