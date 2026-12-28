@@ -528,17 +528,68 @@ object PartyVideo {
         }
     }
 
+    private fun yuv420ToNv21(image: Image): ByteArray {
+        val width = image.width
+        val height = image.height
+        val ySize = width * height
+        val nv21 = ByteArray(ySize + ySize / 2)
+
+        val yPlane = image.planes[0]
+        val uPlane = image.planes[1]
+        val vPlane = image.planes[2]
+
+        val yBuffer = yPlane.buffer
+        val uBuffer = uPlane.buffer
+        val vBuffer = vPlane.buffer
+
+        val yRowStride = yPlane.rowStride
+        val yPixelStride = yPlane.pixelStride
+        var pos = 0
+        if (yPixelStride == 1 && yRowStride == width) {
+            yBuffer.get(nv21, 0, ySize)
+            pos = ySize
+        } else {
+            val rowBuf = ByteArray(yRowStride)
+            for (row in 0 until height) {
+                val len = minOf(yRowStride, yBuffer.remaining())
+                yBuffer.get(rowBuf, 0, len)
+                if (yPixelStride == 1) {
+                    System.arraycopy(rowBuf, 0, nv21, pos, width)
+                    pos += width
+                } else {
+                    for (col in 0 until width) {
+                        nv21[pos++] = rowBuf[col * yPixelStride]
+                    }
+                }
+            }
+        }
+
+        val chromaHeight = height / 2
+        val chromaWidth = width / 2
+        val uRowStride = uPlane.rowStride
+        val vRowStride = vPlane.rowStride
+        val uPixelStride = uPlane.pixelStride
+        val vPixelStride = vPlane.pixelStride
+
+        val uRow = ByteArray(uRowStride)
+        val vRow = ByteArray(vRowStride)
+        for (row in 0 until chromaHeight) {
+            val uLen = minOf(uRowStride, uBuffer.remaining())
+            val vLen = minOf(vRowStride, vBuffer.remaining())
+            uBuffer.get(uRow, 0, uLen)
+            vBuffer.get(vRow, 0, vLen)
+            for (col in 0 until chromaWidth) {
+                val vIdx = col * vPixelStride
+                val uIdx = col * uPixelStride
+                nv21[pos++] = if (vIdx < vLen) vRow[vIdx] else 128.toByte()
+                nv21[pos++] = if (uIdx < uLen) uRow[uIdx] else 128.toByte()
+            }
+        }
+        return nv21
+    }
+
     private fun encodeImageToJpeg(image: Image, rotationDegrees: Int, mirror: Boolean): Pair<ByteArray, ImageBitmap>? {
-        val yBuffer = image.planes[0].buffer
-        val uBuffer = image.planes[1].buffer
-        val vBuffer = image.planes[2].buffer
-        val ySize = yBuffer.remaining()
-        val uSize = uBuffer.remaining()
-        val vSize = vBuffer.remaining()
-        val nv21 = ByteArray(ySize + uSize + vSize)
-        yBuffer.get(nv21, 0, ySize)
-        vBuffer.get(nv21, ySize, vSize)
-        uBuffer.get(nv21, ySize + vSize, uSize)
+        val nv21 = yuv420ToNv21(image)
 
         val yuv = YuvImage(nv21, ImageFormat.NV21, image.width, image.height, null)
         val rawOut = ByteArrayOutputStream()

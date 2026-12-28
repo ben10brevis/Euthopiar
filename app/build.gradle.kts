@@ -21,6 +21,15 @@ android {
     }
 
     signingConfigs {
+        create("release") {
+            storeFile = file("navplay-signing.keystore")
+            storePassword = System.getenv("NAVPLAY_KEYSTORE_PASSWORD") ?: "navplay2026"
+            keyAlias = System.getenv("NAVPLAY_KEY_ALIAS") ?: "navplay"
+            keyPassword = System.getenv("NAVPLAY_KEY_PASSWORD") ?: "navplay2026"
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
         getByName("debug") {
             enableV1Signing = true
             enableV2Signing = true
@@ -32,7 +41,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

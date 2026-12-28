@@ -330,7 +330,7 @@
     <string name="settings_section_system">System</string>
     <string name="settings_profile_kids_locked">Kids · PIN locked</string>
     <string name="settings_account_unlock">Unlock</string>
-    <string name="settings_version_footer">Euthopiar %1$s</string>
+    <string name="settings_version_footer">NavPlay %1$s</string>
     <string name="settings_search_result_subtitle">%1$s: %2$s</string>
     <string name="settings_account_manage_hint">Switch or manage accounts</string>
     <string name="settings_profile_kids">Kids</string>

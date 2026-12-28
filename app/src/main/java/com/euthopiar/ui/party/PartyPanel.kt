@@ -128,8 +128,9 @@ fun PartySidePanel(
         ) {
             Surface(
                 modifier = Modifier
-                    .widthIn(min = 300.dp, max = 360.dp)
+                    .widthIn(min = 310.dp, max = 380.dp)
                     .fillMaxHeight()
+                    .imePadding()
                     .clickable(enabled = false) {},
                 shape = RoundedCornerShape(22.dp),
                 color = Color(0xFF05070B).copy(alpha = 0.94f),
@@ -490,96 +491,96 @@ private fun ColumnScope.PartyActiveRoomContent(
         PartyChat.setChatOpen(activeTab == PartyPanelTab.CHAT)
     }
 
-    // Header
+    // Compact Header: Code + Copy on left, small Mic/Cam/Sound + Close icons on right
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(if (party.connected) Color(0xFF22C55E) else Color(0xFFF59E0B)),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = party.code,
-                    color = Color.White,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                )
-                Spacer(Modifier.width(6.dp))
-                IconButton(
-                    onClick = {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("Watch Party Code", party.code))
-                    },
-                    modifier = Modifier.size(28.dp),
-                ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy Code", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(16.dp))
-                }
-            }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(if (party.connected) Color(0xFF22C55E) else Color(0xFFF59E0B)),
+            )
+            Spacer(Modifier.width(6.dp))
             Text(
-                text = "${party.members.size} watching • ${if (party.connected) "Synced" else "Reconnecting..."}",
-                color = Color.White.copy(alpha = 0.6f),
-                fontSize = 11.sp,
+                text = party.code,
+                color = Color.White,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(4.dp))
+            IconButton(
+                onClick = {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("Watch Party Code", party.code))
+                },
+                modifier = Modifier.size(26.dp),
+            ) {
+                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy Code", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(14.dp))
+            }
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = "${party.members.size}•${if (party.connected) "Sync" else "..."}",
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onDismiss) {
-            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White.copy(alpha = 0.7f))
+
+        // Small Mic, Cam, Sound + Close icons at very top-right
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            PartyTopIconButton(
+                icon = if (voiceState.micEnabled) Icons.Rounded.Mic else Icons.Rounded.MicOff,
+                contentDescription = if (voiceState.micEnabled) "Mic On" else "Mic Off",
+                active = voiceState.micEnabled,
+                activeColor = Color(0xFF22C55E),
+                onClick = { PartyVoice.toggleMic() },
+            )
+            if (videoState.supported) {
+                PartyTopIconButton(
+                    icon = if (videoState.camEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
+                    contentDescription = if (videoState.camEnabled) "Cam On" else "Cam Off",
+                    active = videoState.camEnabled,
+                    activeColor = Color(0xFF8B5CF6),
+                    onClick = { PartyVideo.toggleCamera() },
+                )
+            }
+            PartyTopIconButton(
+                icon = if (voiceState.speakerEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+                contentDescription = if (voiceState.speakerEnabled) "Sound On" else "Sound Muted",
+                active = voiceState.speakerEnabled,
+                activeColor = Color(0xFF3B82F6),
+                onClick = { PartyVoice.toggleSpeaker() },
+            )
+            IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(16.dp))
+            }
         }
     }
 
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(8.dp))
 
-    // Tier 1: Separate Media Controls Row Above (Mic, Cam, Sound)
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        PartyToolChip(
-            icon = if (voiceState.micEnabled) Icons.Rounded.Mic else Icons.Rounded.MicOff,
-            label = if (voiceState.micEnabled) "Mic On" else "Mic Off",
-            active = voiceState.micEnabled,
-            activeColor = Color(0xFF22C55E),
-            onClick = { PartyVoice.toggleMic() },
-            modifier = Modifier.weight(1f),
-        )
-        if (videoState.supported) {
-            PartyToolChip(
-                icon = if (videoState.camEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
-                label = if (videoState.camEnabled) "Cam On" else "Cam Off",
-                active = videoState.camEnabled,
-                activeColor = Color(0xFF8B5CF6),
-                onClick = { PartyVideo.toggleCamera() },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        PartyToolChip(
-            icon = if (voiceState.speakerEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
-            label = if (voiceState.speakerEnabled) "Sound" else "Muted",
-            active = voiceState.speakerEnabled,
-            activeColor = Color(0xFF3B82F6),
-            onClick = { PartyVoice.toggleSpeaker() },
-            modifier = Modifier.weight(1f),
-        )
-    }
-
-    Spacer(Modifier.height(10.dp))
-
-    // Tier 2: Segmented Main Preferences Switcher (Room | Chat | View)
+    // Segmented Main Preferences Switcher (Room | Chat | View)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(Color.White.copy(alpha = 0.06f))
-            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(10.dp))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         PartySegmentButton(
             label = "Room",
@@ -759,6 +760,18 @@ private fun ColumnScope.PartyActiveRoomContent(
                             }
                         }
                     }
+                }
+                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = {
+                        if (party.isHost) PartyRepository.end() else PartyRepository.leave()
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (party.isHost) "End Watch Party" else "Leave Watch Party")
                 }
             }
         }
@@ -982,18 +995,35 @@ private fun ColumnScope.PartyActiveRoomContent(
             }
         }
     }
+}
 
-    Spacer(Modifier.height(10.dp))
-    Button(
-        onClick = {
-            if (party.isHost) PartyRepository.end() else PartyRepository.leave()
-            onDismiss()
-        },
-        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth(),
+@Composable
+private fun PartyTopIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    active: Boolean,
+    activeColor: Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(if (active) activeColor.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f))
+            .border(
+                1.dp,
+                if (active) activeColor.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.14f),
+                CircleShape,
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(if (party.isHost) "End Watch Party" else "Leave Watch Party")
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (active) activeColor else Color.White.copy(alpha = 0.7f),
+            modifier = Modifier.size(15.dp),
+        )
     }
 }
 

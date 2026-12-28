@@ -98,8 +98,18 @@ AS $$
 DECLARE
     v_code TEXT;
     v_party_id UUID;
+    v_attempt INT := 0;
 BEGIN
-    v_code := UPPER(SUBSTR(MD5(RANDOM()::TEXT || CLOCK_TIMESTAMP()::TEXT), 1, 6));
+    LOOP
+        v_attempt := v_attempt + 1;
+        v_code := (FLOOR(RANDOM() * 900) + 100)::INT::TEXT;
+        EXIT WHEN NOT EXISTS (
+            SELECT 1 FROM public.watch_parties WHERE code = v_code AND ended_at IS NULL
+        ) OR v_attempt >= 30;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM public.watch_parties WHERE code = v_code AND ended_at IS NULL) THEN
+        v_code := LPAD((FLOOR(RANDOM() * 1000))::INT::TEXT, 3, '0');
+    END IF;
     INSERT INTO public.watch_parties (code, host_member_id, media, playback)
     VALUES (v_code, p_device_id, p_media, p_playback)
     RETURNING id INTO v_party_id;
