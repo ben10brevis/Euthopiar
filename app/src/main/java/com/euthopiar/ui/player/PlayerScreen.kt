@@ -1333,6 +1333,22 @@ fun PlayerScreen(
                     )
                 }
             }
+
+            com.euthopiar.ui.party.PartyVideoOverlay(
+                controlsVisible = uiState.controlsVisible,
+                onOpenPartyPanel = { showWatchPartySheet = true },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 68.dp, end = 12.dp),
+            )
+
+            com.euthopiar.ui.party.PartyStatusPill(
+                visible = uiState.controlsVisible && !uiState.isScreenLocked,
+                onClick = { showWatchPartySheet = true },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = 68.dp, start = 16.dp),
+            )
         }
     }
 
@@ -1353,22 +1369,6 @@ fun PlayerScreen(
         onSetPlaying = { shouldPlay -> if (shouldPlay) viewModel.play() else viewModel.pause() },
         onSetSpeed = { viewModel.setPlaybackSpeed(it) },
         onShowMessage = { msg -> viewModel.showToast(msg) },
-    )
-
-    com.euthopiar.ui.party.PartyVideoOverlay(
-        controlsVisible = uiState.controlsVisible,
-        onOpenPartyPanel = { showWatchPartySheet = true },
-        modifier = Modifier
-            .align(Alignment.TopEnd)
-            .padding(top = 68.dp, end = 12.dp),
-    )
-
-    com.euthopiar.ui.party.PartyStatusPill(
-        visible = uiState.controlsVisible && !uiState.isScreenLocked,
-        onClick = { showWatchPartySheet = true },
-        modifier = Modifier
-            .align(Alignment.TopStart)
-            .padding(top = 68.dp, start = 16.dp),
     )
 
     com.euthopiar.ui.party.PartyPanelDialog(

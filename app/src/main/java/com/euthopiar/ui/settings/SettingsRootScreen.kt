@@ -640,13 +640,16 @@ fun SettingsRootScreen(
                                 onClick = { onNavigateToPage(SettingsPage.TvCompanion.route) }
                             )
                         }
-                        Spacer(modifier = Modifier.height(Dimens.spacing12))
-                        SettingsGlassCard(
+                        Spacer(modifier = Modifier.height(Dimens.spacing24))
+                    }
+
+                    item(key = "row_watch_party") {
+                        SettingsRowHairline()
+                        Box(
                             modifier = Modifier.gpuStaggeredEntrance(
                                 key = "row_watch_party",
-                                index = 11,
-                                isFirstAppearance = isFirstAppearance,
-                                reduceMotion = reduceMotion
+                                index = 7,
+                                revealedKeys = revealedKeys
                             )
                         ) {
                             SettingsHairlineRow(

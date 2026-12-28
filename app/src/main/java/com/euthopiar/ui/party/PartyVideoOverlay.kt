@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.euthopiar.data.party.PartyChat
 import com.euthopiar.data.party.PartyRepository
 import com.euthopiar.data.party.PartyVideo
 import com.euthopiar.data.party.PartyVoice

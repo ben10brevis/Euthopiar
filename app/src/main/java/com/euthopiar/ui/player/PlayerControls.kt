@@ -73,6 +73,7 @@ import androidx.compose.material.icons.outlined.Replay30
 import androidx.compose.material.icons.outlined.Replay5
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
