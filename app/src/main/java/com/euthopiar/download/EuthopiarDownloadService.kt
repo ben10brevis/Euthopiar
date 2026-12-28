@@ -357,6 +357,12 @@ class EuthopiarDownloadService : Service() {
                 .build()
 
             manager.notify(NOTIFICATION_ID, notification)
+            com.euthopiar.data.notifications.LiveAlertManager.postDownloadProgress(
+                downloadId = downloadId,
+                title = title,
+                subtitle = subtitle,
+                progress = progress,
+            )
         }
 
         fun notifyComplete(context: Context, title: String) {
@@ -386,16 +392,19 @@ class EuthopiarDownloadService : Service() {
         }
 
         fun notifyDownloadComplete(context: Context, title: String) {
-            com.euthopiar.data.notifications.LiveAlertManager.postLiveAlert(
-                title = "Download Complete",
-                message = "$title is ready to watch offline.",
+            com.euthopiar.data.notifications.LiveAlertManager.completeDownloadAlert(
+                downloadId = null,
+                title = title,
+                success = true,
             )
         }
 
         fun notifyDownloadFailed(context: Context, title: String, reason: String?) {
-            com.euthopiar.data.notifications.LiveAlertManager.postLiveAlert(
-                title = "Download Failed",
-                message = "$title: ${reason ?: "Network error"}",
+            com.euthopiar.data.notifications.LiveAlertManager.completeDownloadAlert(
+                downloadId = null,
+                title = title,
+                success = false,
+                reason = reason,
             )
         }
 

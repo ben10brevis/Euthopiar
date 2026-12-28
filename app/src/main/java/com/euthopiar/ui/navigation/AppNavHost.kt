@@ -1545,7 +1545,22 @@ fun AppNavHost(
                 popExitTransition = { EuthopiarNavTransitions.lateralPopExit(reduceMotion) }
             ) {
                 com.euthopiar.ui.settings.pages.WatchPartySettingsPage(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.popBackStack() },
+                    onLaunchPartyMedia = { media ->
+                        val encodedId = android.net.Uri.encode(media.metaId)
+                        val playerType = when (media.metaType.uppercase()) {
+                            "SERIES", "TV", "TV_SERIES" -> "TV_SERIES"
+                            "ANIME" -> "ANIME"
+                            else -> "MOVIE"
+                        }
+                        val encodedTitle = android.net.Uri.encode(media.title)
+                        val encodedEpTitle = android.net.Uri.encode(media.episodeTitle.orEmpty())
+                        val season = media.season ?: 0
+                        val episode = media.episode ?: 0
+                        navController.navigateSafely(
+                            "player/$encodedId?type=$playerType&mediaTitle=$encodedTitle&episodeTitle=$encodedEpTitle&season=$season&episode=$episode"
+                        )
+                    }
                 )
             }
 

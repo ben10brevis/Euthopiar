@@ -50,11 +50,22 @@ import java.io.ByteArrayOutputStream
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
+enum class PartyOverlayShape {
+    PORTRAIT,
+    SQUARE,
+    CIRCLE,
+    WIDE,
+}
+
 data class PartyVideoUiState(
     val supported: Boolean = false,
     val camEnabled: Boolean = false,
     val showSelfOnScreen: Boolean = true,
     val cinemaAutoFade: Boolean = true,
+    val idleFadeEnabled: Boolean = true,
+    val idleOpacity: Float = 0.35f,
+    val overlayScale: Float = 1.0f,
+    val overlayShape: PartyOverlayShape = PartyOverlayShape.PORTRAIT,
     val permissionDenied: Boolean = false,
     val selfFrame: ImageBitmap? = null,
     val remoteFrames: Map<String, ImageBitmap> = emptyMap(),
@@ -270,7 +281,23 @@ object PartyVideo {
     }
 
     fun setCinemaAutoFade(autoFade: Boolean) {
-        _state.update { it.copy(cinemaAutoFade = autoFade) }
+        _state.update { it.copy(cinemaAutoFade = autoFade, idleFadeEnabled = autoFade) }
+    }
+
+    fun setIdleFadeEnabled(enabled: Boolean) {
+        _state.update { it.copy(idleFadeEnabled = enabled, cinemaAutoFade = enabled) }
+    }
+
+    fun setIdleOpacity(opacity: Float) {
+        _state.update { it.copy(idleOpacity = opacity.coerceIn(0.10f, 1.0f)) }
+    }
+
+    fun setOverlayScale(scale: Float) {
+        _state.update { it.copy(overlayScale = scale.coerceIn(0.30f, 1.80f)) }
+    }
+
+    fun setOverlayShape(shape: PartyOverlayShape) {
+        _state.update { it.copy(overlayShape = shape) }
     }
 
     private fun enableCameraInternal() {
@@ -315,6 +342,7 @@ object PartyVideo {
             when (packet) {
                 is PartyVideoPacket.CameraOff -> {
                     remoteMarks.remove(packet.memberId)
+                    lastRemoteSeq.remove(packet.memberId)
                     _state.update {
                         it.copy(
                             remoteFrames = it.remoteFrames - packet.memberId,
@@ -344,7 +372,10 @@ object PartyVideo {
                 delay(1_000L)
                 val expired = remoteMarks.filterValues { it.elapsedNow().inWholeMilliseconds > 4_000L }.keys
                 if (expired.isNotEmpty()) {
-                    expired.forEach { remoteMarks.remove(it) }
+                    expired.forEach {
+                        remoteMarks.remove(it)
+                        lastRemoteSeq.remove(it)
+                    }
                     _state.update {
                         it.copy(
                             remoteFrames = it.remoteFrames - expired,
@@ -396,6 +427,10 @@ object PartyVideo {
                     cameraId,
                     object : CameraDevice.StateCallback() {
                         override fun onOpened(camera: CameraDevice) {
+                            if (!capturing) {
+                                runCatching { camera.close() }
+                                return
+                            }
                             cameraDevice = camera
                             val surface = reader.surface
                             runCatching {

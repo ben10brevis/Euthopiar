@@ -85,10 +85,10 @@ fun PartyPlayerSyncEffect(
     val sharedStream by PartyRepository.sharedStream.collectAsStateWithLifecycle()
     var lastAppliedSharedUrl by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(party?.id, party?.isHost, sharedStream?.url, sharedStream?.addonName, sharedStream?.language) {
+    LaunchedEffect(party?.id, party?.isHost, party?.joinedFromPlayer, sharedStream?.url, sharedStream?.addonName, sharedStream?.language) {
         val currentParty = party ?: return@LaunchedEffect
         val stream = sharedStream ?: return@LaunchedEffect
-        if (currentParty.isHost) return@LaunchedEffect
+        if (currentParty.isHost || currentParty.joinedFromPlayer) return@LaunchedEffect
         if (mediaKey != null && stream.mediaKey != mediaKey) return@LaunchedEffect
         val signature = "${stream.url}|${stream.addonName}|${stream.language}"
         if (lastAppliedSharedUrl != signature) {
@@ -145,10 +145,10 @@ fun PartyPlayerSyncEffect(
     }
 
     // Periodic drift correction loop while in a Watch Party
-    LaunchedEffect(party?.id, partyPlayback?.seq, partyPlayback?.paused, partyPlayback?.at, partyPlayback?.positionMs) {
+    LaunchedEffect(party?.id, party?.joinedFromPlayer, partyPlayback?.seq, partyPlayback?.paused, partyPlayback?.at, partyPlayback?.positionMs) {
         val currentParty = party ?: return@LaunchedEffect
         val target = partyPlayback ?: return@LaunchedEffect
-        if (mediaKey != null && target.mediaKey != null && target.mediaKey != mediaKey) return@LaunchedEffect
+        if (!currentParty.joinedFromPlayer && mediaKey != null && target.mediaKey != null && target.mediaKey != mediaKey) return@LaunchedEffect
 
         while (isActive) {
             val expectedMs = PartySync.expectedPositionMs(target, PartyRepository.nowMs(), durationMs)

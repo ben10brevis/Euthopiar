@@ -127,6 +127,7 @@ data class ActiveParty(
     val memberId: String,
     val hostMemberId: String?,
     val isHost: Boolean,
+    val joinedFromPlayer: Boolean = false,
     val hostOnly: Boolean,
     val sharing: Boolean,
     val connected: Boolean,

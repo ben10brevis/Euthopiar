@@ -3,6 +3,7 @@ package com.euthopiar.data.party
 import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
+import com.euthopiar.core.sync.supabase.SupabaseAuthClient
 import com.euthopiar.data.notifications.LiveAlertManager
 import com.euthopiar.data.preferences.PreferencesRepository
 import com.euthopiar.data.profile.ProfileManager
@@ -102,10 +103,10 @@ object PartyRepository {
                     return@withLock
                 }
 
-                applySnapshot(snap, isHostOverride = true)
+                applySnapshot(snap, isHostOverride = true, joinedFromPlayerOverride = true)
                 val shareable = initialStream?.takeIf { isShareableStreamUrl(it.url) }
                 _sharedStream.value = shareable
-                openChannel(snap.partyId, snap.memberId, token)
+                openChannel(snap.partyId, snap.memberId)
                 if (shareable != null) {
                     _state.update { st -> st.copy(party = st.party?.copy(sharing = true)) }
                     broadcastStream(shareable)
@@ -114,9 +115,9 @@ object PartyRepository {
         }
     }
 
-    fun joinByCode(rawCode: String) {
+    fun joinByCode(rawCode: String, fromPlayer: Boolean = false) {
         val code = PartyCode.normalize(rawCode)
-        if (code.length < 4) {
+        if (code.length < 3) {
             _state.update { it.copy(error = PartyError.InvalidCode) }
             return
         }
@@ -155,10 +156,10 @@ object PartyRepository {
                     return@withLock
                 }
 
-                applySnapshot(snap)
+                applySnapshot(snap, joinedFromPlayerOverride = fromPlayer)
                 val history = runCatching { PartyApi.listMessages(snap.partyId, identity.deviceId, null, token) }.getOrDefault(emptyList())
                 PartyChat.startSession(snap.partyId, snap.memberId, history)
-                openChannel(snap.partyId, snap.memberId, token)
+                openChannel(snap.partyId, snap.memberId)
             }
         }
     }
@@ -169,7 +170,7 @@ object PartyRepository {
 
     suspend fun previewRoom(rawCode: String): PartyPreview? {
         val code = PartyCode.normalize(rawCode)
-        if (code.length < 4 || !PartyApi.isConfigured) return null
+        if (code.length < 3 || !PartyApi.isConfigured) return null
         return runCatching { PartyApi.preview(code, currentAccessToken()) }.getOrNull()
     }
 
@@ -313,9 +314,9 @@ object PartyRepository {
         channel?.send("stream", payload)
     }
 
-    private fun openChannel(partyId: String, memberId: String, accessToken: String?) {
+    private fun openChannel(partyId: String, memberId: String) {
         channel?.close()
-        val ch = PartyChannel(partyId, memberId, accessToken)
+        val ch = PartyChannel(partyId, memberId) { currentAccessToken() }
         channel = ch
         ch.open(
             scope = scope,
@@ -421,9 +422,14 @@ object PartyRepository {
         }
     }
 
-    private fun applySnapshot(snap: PartySnapshotDto, isHostOverride: Boolean? = null) {
+    private fun applySnapshot(
+        snap: PartySnapshotDto,
+        isHostOverride: Boolean? = null,
+        joinedFromPlayerOverride: Boolean? = null,
+    ) {
         val media = snap.media ?: PartyMedia(type = "movie", metaId = "party", metaType = "movie", title = "Watch Party")
         val isHost = isHostOverride ?: (snap.hostMemberId == snap.memberId)
+        val joinedFromPlayer = joinedFromPlayerOverride ?: (_state.value.party?.joinedFromPlayer ?: false)
         val prevMembers = _state.value.party?.members.orEmpty().map { it.id }.toSet()
         val existingPresence = _state.value.party?.presence.orEmpty()
         val selfPresence = existingPresence[snap.memberId] ?: PartyPresence(
@@ -438,6 +444,7 @@ object PartyRepository {
             memberId = snap.memberId,
             hostMemberId = snap.hostMemberId,
             isHost = isHost,
+            joinedFromPlayer = joinedFromPlayer,
             hostOnly = snap.hostOnly,
             sharing = snap.stream != null || isHost,
             connected = _state.value.party?.connected ?: true,
@@ -550,7 +557,17 @@ object PartyRepository {
 
     private suspend fun currentAccessToken(): String? {
         val ctx = appContext ?: return null
-        return runCatching { PreferencesRepository.getInstance(ctx).supabaseSession.first()?.accessToken }.getOrNull()
+        val prefs = PreferencesRepository.getInstance(ctx)
+        val session = runCatching { prefs.supabaseSession.first() }.getOrNull() ?: return null
+        val nowMs = System.currentTimeMillis()
+        if (session.expiresAtMs > 0L && nowMs + 60_000L >= session.expiresAtMs && session.refreshToken.isNotBlank()) {
+            val refreshed = runCatching { SupabaseAuthClient().refreshSession(session.refreshToken).getOrNull() }.getOrNull()
+            if (refreshed != null) {
+                runCatching { prefs.setSupabaseSession(refreshed) }
+                return refreshed.accessToken
+            }
+        }
+        return session.accessToken
     }
 
     private fun currentIdentity(): PartyIdentity {
