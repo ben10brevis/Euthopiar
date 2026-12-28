@@ -27,14 +27,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.euthopiar.core.BuildConfig
 import com.euthopiar.core.addons.AddonRepository
+import com.euthopiar.core.network.DohDns
 import com.euthopiar.ui.settings.PluginManagerViewModel
 import com.euthopiar.ui.theme.AppFontFamily
 import com.euthopiar.ui.theme.AppSmallFontFamily
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Request
+import org.json.JSONArray
 import kotlin.coroutines.resume
 
 data class NavCodeBundle(
@@ -75,48 +81,18 @@ object NavCodeRegistry {
     private val secretBundles: List<SecretNavCodeEntry> = listOf(
         SecretNavCodeEntry(
             codeDigest = "59600675",
-            encodedLabel = "AAAAAAAAAHM1ERcWETo=",
+            encodedLabel = "AAAAAAAAAHMnFhwBGCtBR3FcUFAM",
             encodedAddonUrls = listOf(
-                "JhUCIB9bVnwGDRETETwSE20LFAFUQhxcRlIZO04GD1sXST5UFkoJAH0PDzMISwhbX1tVUUZCYAsFPwI=",
-                "JhUCIB9bVnwIAFwIFT0OHSxBCgBOHhcEdhAEfBUTdV5TXGAkRkBXGyBERHFKViYfAwBeUVFfLycaPxsxCzwdGicXGGtTRGZcJUAIAxcBBhAEDUREYgEEHToEJR4KAx4TGTsWNARJQkVcRlETfFNTYy1ES2FAUUBAQwpOGyIBDQNfQkYdXkZZIA==",
-                "JhUCIB9bVnwGAgYEGCEGWC0aEgxVH0ZFG1hXIAgQNR8VVzkWDBw=",
-                "JhUCIB9bVnwKExcLBzsDAiobCABJHEQAGkZCPAQbfgUOVj4EDRsDET0VWCkcCws=",
-                "JhUCIB9bVnwRDAAXESAVHyxBFxFIVF8dUkBYYRIZIhhcCjYABxcXBw==",
-                "JhUCIB9bVnwIBgYAGzwHGTEbDABNVFdRRxtbJwUYOQsJDToCDRsREWAME2wKHS9QaGV9W29hHDEUPRRUMDkVDisyDDQ7JTQGB1dOQVF1fllUCTceM143PjIyG0I/LAcIOS09HQFtZEF6Wn9aLDZPYjY3Kyo8OzwKPSQRGxo4HB9gYkVaV1hgOgNFCgA0SxURADUdGC0YP3U1CSNJUgBmR3xbCBIUF1VSKAQ3UhAtJScuGBEWADJvQnteYgFvfBlHCis0AwEmKkQ/GQgSFXE6FyxXZ0dqY39FFDc4PDU0Kz8AIDtTLiMnBSBdMRZzX3xcVgZSFANFBhU1LgUOAiUgHQEMLCsNLCtWfXF5AVcFGBgiBzoKGAQjLigyECY4RS8hBldoXXtZRFhvGRkMCj8WEDEyDwcwRhgNLAQ5HQZDeAR+d0JfLDYwZDkMLykBNApVFzcoQA4sEwxYZnQHYXJgNzQbBhYDSytUBzUJAiwIP3UiJxJTUl9lTlcENlASFwAXGz0oCj0JBycvMTAGKCZzSX93U0JVDSsSHC8rFTYiLQEBIxwNLAUlCAYICEFXbGdGLFNDKiULCTEsCSNROQYgHw8sLVZ3W3BEfVkGPSgYEhU7LgkJABwvGBQkDisNCQFAeFhDVnxbGBQ/ORsIGwszEBYiHyc5JTQGBiJ8RGgAYl1sfDcMGQYRGws2FBs/LCYLFAs5Dz9tY39qYwBYLRg/ZjtQSSAsDTgJF303BScqPhNZXANbUHZ/eDYPGlwAIQEWOSEsBwcPMHI2Mx1KVXpYXXl1BBsXCBwNMDoSCis9IiUAIXsGKCZwS1ZkfkZvGVQYGQUWEDBXNR4/MxgYFTomFyxXdwNpc1lALCYwJTYYMCAsDTgJFgk3HiBdMQxiYkVaVnJwOztFBgQ7SwUiAUEvABc5JyogDS9QUwBhWFZPBxI/PiIXGj03MxEIJiICHwpZMxxwS2hkYl5sFisMGQUWEDA9NRoHMyJRExAmFyxUe15QBgxFKjkkIA5TTTopIDgfLXxYDxk8LRZzXFpYV1x/PSgYHhwEFAYMLzEvBxc2Qy0LMyNUa2F6R3xbAAkvYgQNIxAsEDsLGDgFLgkbPjJoQWtgfUZ/IC8aCTszFTYmKgEsGgwJL3EcDSl5e1hRBmdaFxg8NCAiMzsHJAoTEH8gDxYsLVNeeXgCbmZBJzsuOAYDMQUOOSU3ICxSIDo2VjNAeFhDVm1ufk4bMQIIHzYWF1wPByEP",
-                "JhUCIB9bVnwVDAIGGzwPWy0AEABJH15AW1REKxJYJwMTEjYXEFwBEThOGiIBAxYHWVtdGFBYKU0FIA1NGzYLRQEOHT5cFSsOFgRZRVdBRxlEKwIXIEoSFiYLBwYXFS0KSywBQgReQg9cWhNFJwwfPA0TRDwLTB8EGicHEzAbSg9JXlw=",
-                "JhUCIB9bVnwNB1wVGC8XHyxBFwxOVB1GG3RvKlApOQ0LNCI9UQocJCwEBRZePCQVXFNdXVNTPRVYOh8OFw==",
+                "JhUCIB9bVnwNBxoQFmAVHiYZCwlfUltHW0cYPxsMfgUOVjYcKUIHRwQIFHAIDSpTewNRWntaKiI/IyUPP2I8NAoVEAkNGiAWLVNzW3tLel90OS0yFRsuPRESLzYGDQMpNyojJy9AUwF5BHxcIQgsFzobICovWl0IFSAIECYcEEtQQl1d",
+                "JhUCIB9bVnwVBhwCAWAUHWxKUycfAwBSQUFeERUZOwkPXGFXRkEkUXxTDnAaFFZffgV2WGpzeVgRFCNTHx0TITxUOAcbWykdLyZNX0B2XGIELQ48N0lTS3ZSJ10IFSAIECYcEEtQQl1d",
                 "JhUCIB9bVnwGDRETETwSE20LFAFUQhxcRlIZO04GD1wWSDtdCB5XGX8TRyYaSwhbX1tVUUZCYAsFPwI=",
-                "JhUCIB9bVnwNBxoQFmAVHiYZCwlfUltHW0cYPxsMfgUOVjYcKUIHRwQIFHAIDSpTewNRWntaKiI/IyUPP2I8NAoVEAkNGiAWLVNzW3tLel90OS0yFRsuPRESKhsSHS1TTzoLJywMeF9hWFYEAwg6EyYLIAs3CxAiTSACDwpZLQhgXWtrZgRVIzcdHCQjDzAtNQE8LAcIEBJACQRUWFRWR0EYJBIZPg==",
-                "JhUCIB9bVnwLFgQMGz0RGTEbF0tCSEgcUUx8fjshFhgCABpTKhkdBCoMIDoMI1xMU3FEU2FhCBQvYgQNGmA3DxEMNgoALhFaKCZ4c1FdellUIycFHC8jPTIiNQEGRhgJOgAtKjxtBFhSc2NMKiYgKSUnLyYEOyAJLg0oBQoBNhVYZmQFVgcDIigcPwUwLgkcAiUrHAJQJHINCQlAeFtEXVdxCBQsYzoJI2EzGTsPGyczIXYBBiJWS1NwQ1JnFiseCQENEx8mITUGGRgUL3EIFyx8f0VqYwBGLVMRIyUkHT8GDkMNFicoBQoBKhJYAngDV0x/eCgbChoDSgEMOiUdBwImPCsMVhFWVXV5XFdxORIUB1VRG2AvGREiTTcFNTsBBldCXH57ZllUI1QGMxUZEgo9KUIGDTYXEgQHCAZTewscWVRYJwcTIxhPEyAKDQ==",
-                "JhUCIB9bVnwWFwAAGTdPEzZACQRUWFRWR0EYJBIZPg==",
-                "JhUCIB9bVnwNGgIABmASAjEOEgoUQltHURpaIQIXPEMMGD0MBRcWAGALBSwB",
-                "JhUCIB9bVnwDAgsEADhPBTcdBRNVH0FaQFAZKk4bMQIIHzYWF1wPByEP",
-                "JhUCIB9bVnwNDB0DGyEVWDAbFgRMXhxAXUFTYQVZPQ0PEDUAEAZLHj0OGA==",
-                "JhUCIB9bVnwQEAFLETQEBCAHAUtZXl8cWVRYJwcTIxhPEyAKDQ==",
-                "JhUCIB9bVnwIFgQMFiEZWDkBHgZWXkdXGlhPYAgSfwEAFzoDBgERWiQSGS0=",
-                "JhUCIB9bVnwEBxYKGmAPGTcAFhdfX0YBGkJZPAoTIh9PHTYTTB8EGicHEzAbSg9JXlw=",
-                "JhUCIB9bVnwIFhQRWT0VBCYCDQoXUFZXW1sYOAQEMwkNVzIVE10IFSAIECYcEEtQQl1d",
-                "JhUCIB9bVnwRDAAXESAVFS8OE0tZXl8cVUVfYRICIgkMEDxKDhMLHSgEBTdBDhZVXw==",
-                "JhUCIB9bVnwWF1xURX9VQXRBHBxAHl9SWlxQKxICfgYSFj0=",
-                "JhUCIB9bVnwGDRETETwSE20LFAFUQhxcRlIZO04GDxgGCSpUDgMEAzwEBjkGSwhbX1tVUUZCYAsFPwI=",
-                "JhUCIB9bVnwIAFwIFT0OHSxBCgBOHhcEdhAEfAwDPBgIXGFXRkEkUXxTGS1KVlcfA3EWBgdTIEREYklSOHZXUR0LUXxTU3EsQVcIWVsWBgcTfSBTYl4OF3ZXUVdXN2tTRC4KAAxbd15cQ2VEIRkPBR4NXGFXRkEkUXxTU3FdQVd5FAABWVBSJwAwPAMWKSEKGws1FT0SASwdAEAIAxcAdRAEfEREYklWPXwIAhwMEisSAm0FFwpU",
-                "JhUCIB9bVnwcAgERBisAG20bBQhOWVNaGlFTYQQPGgY4IQENATVcGi0YP3U4HS9IUGp9TlQEKRQUB1VTGAQwFiFXTTc7IQUaLQxNWFMBWE9VfBUZHAIvFTAIDx4GDXstFHAlCDxtBVt/d39ELzk4Kg1THiYHNEtXFRk0AxU5KQx2cnhBVW14NABENxkCSwUcAiUzDgINIBcmDRJTUABfTlYEOg46PV0XHT4JDz4OBCYCMQUaPj10XXtaQ1xUfFQaNCtYSApXC0IBHXsbLBslFD9ifEdgBgxPFDYwJSUIDjoEUR4fF3wVGQ8BKglZXF5fV0wDGjshFhU4SzQMLzEvBi85ODkOVgJPU2UKBlRhGxQjYjoJGj4rDDsMAycDRHYDACIDAGsBXAVSJ1QMCjQrCQk9LgcwRhgJFS4hCyxTRltSY2dPFzZHOCAPNz8GDh4JFzdUBhEnLg1YZndaeHZ8Pjs+GgQDLhYQAEAzDS82IDkjCCtWaGp5XlR1BAU6EyYLIAs3CxAiTSAoHDMNLQhOQVEAekdXDSgFGQFYDAk9MQQBIwAOEgs2DT1pRltQB2dPFDYwJCULCTEsDgYVF30vBCIsLRZzXAtGbm1kOAUhHgMFMQoMLzEvAC9SLCgMCSNOaGF5UHl1BBQVYjZSMDkVDisyDDQ7JTQGBTIPXFBKfQNsIycFM140ChoLIQQGRxwNFSomUixUe0Vpc3xfAiI8JDYPOwUGDgUMOycoHw8sLlVjWkZfUWZ/eCgfGR8oFGIIADQnHC1SOyogDSxTV2MOCRpbLw8fNgkSDX0PEB0L",
-                "JhUCIB9bVnwEERENHTgEWyILAApUH11dRlBYKgQEfg8OFHwIAhwMEisSAm0FFwpU",
-                "JhUCIB9bVnwRDAAXESAVBScNSgZVXB1eVVtfKAQFJEILCjwL",
+                "JhUCIB9bVnwWEx0XAD1PHioIDANWSBxHWxpVIQ8QOQsUCzY=",
+                "JhUCIB9bVnwNB1wVGC8XHyxBFwxOVB1eVVtfKAQFJEILCjwL",
             ),
             encodedPluginUrls = listOf(
                 "JhUCIB9bVnwXAgVLEycVHjYNERZfQ1FcWkFTIBVYMwMMVgcNBjM3NzwEFyAbCxd9ZGscZFlDKQgYI0MMGDoLTB8EGicHEzAbSg9JXlw=",
-                "JhUCIB9bVnwXAgVLEycVHjYNERZfQ1FcWkFTIBVYMwMMVhIHChwEGjoJFy0EEkp0RERaW2dTPg5ZIgkHCnwNBhMBB2EMFzAbARcVXFNdXVNTPRVYOh8OFw==",
                 "JhUCIB9bVnwXAgVLEycVHjYNERZfQ1FcWkFTIBVYMwMMVioKEQcMDGEPAzUGC0hKQ11FXVFTPBJZIgkHCnwNBhMBB2EMFyoBSwhbX1tVUUZCYAsFPwI=",
-                "JhUCIB9bVnwXAgVLEycVHjYNERZfQ1FcWkFTIBVYMwMMVh0QFRsKJCIUESoBSyRWXB1ZXh1/IARbHhkXEDxKERcDB2EJEyILF0pXUFtdG1hXIAgQNR8VVzkWDBw=",
-                "JhUCIB9bVnwGDBYAFisTEW0AFgIVUEJaG0MHYRMTIAMSVjYGDxsVBycAWS0aEgxVHEJfQVJfIE4EMRtOFDILChQABzpPHDAACg==",
-                "JhUCIB9bVnwXAgVLEycVHjYNERZfQ1FcWkFTIBVYMwMMVj4MABoEAHZZWS0aEgxVHEJBW0NfKgQEI0MTHDUWTBoAFSoSWS4ODQsVXFNdXVNTPRVYOh8OFw==",
-                "JhUCIB9bVnwXAgVLEycVHjYNERZfQ1FcWkFTIBVYMwMMVgMMERMRERQOBCxWSwRJREBSGUVEIRcfNAkTCnwXBhQWWyYEFyccSwhbWFwcWVRYJwcTIxhPEyAKDQ==",
-                "JhUCIB9bVnwXAgVLEycVHjYNERZfQ1FcWkFTIBVYMwMMVj4KVDMIOSslQHdAChBMWF0eRFlDKQgYI0MMGDoLTB8EGicHEzAbSg9JXlw=",
-                "JhUCIB9bVnwGDBYAFisTEW0AFgIVcnd9Z3pkCyVZHhkXEDxIMx4QEycPWTEOE0pYQ1NdV10ZIwAfPkMMGD0MBRcWAGALBSwB",
-                "JhUCIB9bVnwXAgVLEycVHjYNERZfQ1FcWkFTIBVYMwMMVhdWAhYJDRwOFSgKEEpyWFxXXRh4OxcfP0MTHDUWTBoAFSoSWS4ODQsVXFNdXVNTPRVYOh8OFw==",
-                "JhUCIB9bVnwAAB4MBD0IF20LFAFUQhxcRlIZdggZM1UTSCJKDhMLHSgEBTdBDhZVXw==",
-                "JhUCIB9bVnwAAB4MBD0IF20LFAFUQhxcRlIZIwAYOQoECidLCQEKGg==",
+                "JhUCIB9bVnwXAgVLEycVHjYNERZfQ1FcWkFTIBVYMwMMVhIHChwEGjoJFy0EEkp0RERaW2dTPg5ZIgkHCnwNBhMBB2EMFzAbARcVXFNdXVNTPRVYOh8OFw==",
             ),
         ),
         SecretNavCodeEntry(
@@ -232,8 +208,9 @@ object NavCodeRegistry {
         return digits.takeIf { it.length == CODE_LENGTH }
     }
 
-    fun resolveBundle(rawCode: String): NavCodeBundle? {
+    suspend fun resolveBundle(rawCode: String): NavCodeBundle? {
         val code = normalizeCode(rawCode) ?: return null
+        fetchFromSupabase(code)?.let { return it }
         val digest = codeDigest(code)
         val entry = secretBundles.firstOrNull { it.codeDigest == digest } ?: return null
         return NavCodeBundle(
@@ -242,6 +219,44 @@ object NavCodeRegistry {
             addonManifestUrls = entry.encodedAddonUrls.map { decodeSecret(it, code) }.filter(String::isNotBlank),
             pluginRepositoryUrls = entry.encodedPluginUrls.map { decodeSecret(it, code) }.filter(String::isNotBlank),
         )
+    }
+
+    private suspend fun fetchFromSupabase(code: String): NavCodeBundle? = withContext(Dispatchers.IO) {
+        val baseUrl = BuildConfig.SUPABASE_URL.trim().trimEnd('/')
+        val anonKey = BuildConfig.SUPABASE_ANON_KEY.trim()
+        if (baseUrl.isBlank() || anonKey.isBlank()) return@withContext null
+
+        runCatching {
+            val req = Request.Builder()
+                .url("$baseUrl/rest/v1/nav_codes?code=eq.$code&select=code,label,addon_urls,plugin_urls&limit=1")
+                .header("apikey", anonKey)
+                .header("Authorization", "Bearer $anonKey")
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            DohDns.sharedBaseClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val body = resp.body?.string() ?: return@use null
+                val arr = JSONArray(body)
+                if (arr.length() == 0) return@use null
+                val obj = arr.getJSONObject(0)
+                val label = obj.optString("label", "NavCode $code").ifBlank { "NavCode $code" }
+                val addons = mutableListOf<String>()
+                val plugins = mutableListOf<String>()
+                obj.optJSONArray("addon_urls")?.let { a ->
+                    for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotBlank() }?.let(addons::add)
+                }
+                obj.optJSONArray("plugin_urls")?.let { p ->
+                    for (i in 0 until p.length()) p.optString(i).takeIf { it.isNotBlank() }?.let(plugins::add)
+                }
+                NavCodeBundle(
+                    code = code,
+                    label = label,
+                    addonManifestUrls = addons,
+                    pluginRepositoryUrls = plugins,
+                )
+            }
+        }.getOrNull()
     }
 
     suspend fun applyCode(
