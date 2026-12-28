@@ -99,6 +99,7 @@ fun PluginsSettingsPage(
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
+    var showNavCodeDialog by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     val isAmoled = LocalAmoledMode.current
     val reduceMotion = LocalReduceMotion.current
@@ -708,6 +709,7 @@ private fun PluginsRepositoriesTab(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val clipboardManager = LocalClipboardManager.current
+    var showNavCodeDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -753,7 +755,7 @@ private fun PluginsRepositoriesTab(
                     )
                 )
                 Text(
-                    text = "Supports Euthopiar Official Plugins & Nuvio-compatible JS repositories. Tap Sync below for official curated sources.",
+                    text = "Supports NavPlay Official Plugins & Nuvio-compatible JS repositories. Tap Sync below for official curated sources.",
                     style = TextStyle(
                         fontFamily = com.euthopiar.ui.theme.AppFontFamily,
                         color = PluginsGlassTokens.TextSecondary,
@@ -887,10 +889,51 @@ private fun PluginsRepositoriesTab(
                         }
                     }
                 }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(PluginsGlassTokens.RadiusPill))
+                        .background(PluginsGlassTokens.GlassFill)
+                        .border(
+                            PluginsGlassTokens.HairlineWidth,
+                            PluginsGlassTokens.HairlineBorder,
+                            RoundedCornerShape(PluginsGlassTokens.RadiusPill)
+                        )
+                        .pluginsPressable(enabled = true, scaleDown = 0.98f) {
+                            try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) {}
+                            showNavCodeDialog = true
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Key,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Use NavCode (6-digit bundle)",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
             }
         }
 
         item {
+            NavCodeGlassDialog(
+                visible = showNavCodeDialog,
+                viewModel = viewModel,
+                onDismiss = { showNavCodeDialog = false },
+            )
             P2pStreamPreferenceCard(
                 p2pEnabled = p2pStreamsEnabled,
                 hasActiveDebrid = hasActiveDebrid,
@@ -1132,6 +1175,7 @@ private fun PluginsAddonsTab(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val clipboardManager = LocalClipboardManager.current
+    var showNavCodeDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
