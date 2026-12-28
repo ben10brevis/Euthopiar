@@ -128,6 +128,8 @@ object PartyVideo {
 
     private var activePartyId: String? = null
     private var activeMemberId: String? = null
+    private var userDisabledForPartyId: String? = null
+    private var autoEnabledForPartyId: String? = null
     private var videoSeq = 0L
     private var lastSentMark: TimeMark? = null
     private var decayJob: Job? = null
@@ -153,6 +155,8 @@ object PartyVideo {
     fun setPermissionRequester(requester: (() -> Unit)?) {
         permissionRequester = requester
     }
+
+    fun hasPermissionRequester(): Boolean = permissionRequester != null
 
     fun onPermissionResult(granted: Boolean) {
         val cb = pendingCallback
@@ -182,6 +186,10 @@ object PartyVideo {
     }
 
     fun startSession(partyId: String, memberId: String) {
+        if (activePartyId != partyId) {
+            userDisabledForPartyId = null
+            autoEnabledForPartyId = null
+        }
         activePartyId = partyId
         activeMemberId = memberId
         videoSeq = 0L
@@ -197,6 +205,8 @@ object PartyVideo {
         decayJob = null
         activePartyId = null
         activeMemberId = null
+        userDisabledForPartyId = null
+        autoEnabledForPartyId = null
         remoteMarks.clear()
         lastRemoteSeq.clear()
         _state.update {
@@ -209,12 +219,36 @@ object PartyVideo {
         }
     }
 
+    fun enableByDefault() {
+        val partyId = activePartyId ?: return
+        if (!_state.value.supported || _state.value.camEnabled || userDisabledForPartyId == partyId || autoEnabledForPartyId == partyId) return
+        if (hasPermission()) {
+            autoEnabledForPartyId = partyId
+            enableCameraInternal()
+        } else {
+            requestPermission { granted ->
+                scope.launch {
+                    if (granted && activePartyId == partyId && userDisabledForPartyId != partyId) {
+                        autoEnabledForPartyId = partyId
+                        _state.update { it.copy(permissionDenied = false) }
+                        enableCameraInternal()
+                    } else if (!granted) {
+                        _state.update { it.copy(permissionDenied = true, camEnabled = false) }
+                    }
+                }
+            }
+        }
+    }
+
     fun toggleCamera() {
-        if (!_state.value.supported || activePartyId == null) return
+        val partyId = activePartyId ?: return
+        if (!_state.value.supported) return
         if (_state.value.camEnabled) {
+            userDisabledForPartyId = partyId
             disableCamera(sendOff = true)
             return
         }
+        userDisabledForPartyId = null
         if (hasPermission()) {
             enableCameraInternal()
         } else {

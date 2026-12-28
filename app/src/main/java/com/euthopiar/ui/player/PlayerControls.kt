@@ -1295,6 +1295,8 @@ fun PlayerActionDock(
     onOpenPip: (() -> Unit)? = null,
     onOpenCast: (() -> Unit)? = null,
     onOpenExternalPlayer: (() -> Unit)? = null,
+    onOpenWatchParty: (() -> Unit)? = null,
+    isWatchPartyActive: Boolean = false,
     onOpenInfo: (() -> Unit)? = null,
     sleepTimerRemainingSeconds: Int? = null,
     currentPositionMs: Long = 0L,
@@ -1392,7 +1394,20 @@ fun PlayerActionDock(
                 )
             }
 
-            // 5. Settings / Tuning
+            // 5. Watch Party
+            if (onOpenWatchParty != null) {
+                DockBareIcon(
+                    icon = Icons.Rounded.Groups,
+                    contentDescription = "Watch Party",
+                    hasDot = isWatchPartyActive,
+                    onClick = {
+                        isExpanded = false
+                        onOpenWatchParty()
+                    }
+                )
+            }
+
+            // 6. Settings / Tuning
             DockBareIcon(
                 iconRes = R.drawable.ic_player_tuning,
                 contentDescription = stringResource(R.string.player_settings_desc),
@@ -1695,6 +1710,8 @@ fun PlayerBottomControls(
     onSelectSpeed: ((Float) -> Unit)? = null,
     onLockScreen: (() -> Unit)? = null,
     onOpenSettings: () -> Unit,
+    onOpenWatchParty: (() -> Unit)? = null,
+    isWatchPartyActive: Boolean = false,
     onNextEpisode: () -> Unit,
     subtitlesActive: Boolean = false,
     hideRightQuickPills: Boolean = false,
@@ -2310,6 +2327,8 @@ fun PlayerBottomControls(
                 onOpenPip = onEnterPip,
                 onOpenCast = onOpenCast,
                 onOpenExternalPlayer = onOpenExternalPlayer,
+                onOpenWatchParty = onOpenWatchParty,
+                isWatchPartyActive = isWatchPartyActive,
                 sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
                 currentPositionMs = currentPositionMs,
                 durationMs = durationMs,

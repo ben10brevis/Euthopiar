@@ -184,6 +184,8 @@ object PartyRepository {
                 }
                 if (party.isHost) {
                     channel?.send("end", buildJsonObject { put("party_id", party.id) })
+                } else {
+                    channel?.send("leave", buildJsonObject { put("member_id", party.memberId) })
                 }
                 tearDownLocked()
             }
@@ -323,6 +325,10 @@ object PartyRepository {
                     _state.update { st -> st.copy(party = st.party?.copy(connected = connected)) }
                     if (connected) {
                         val currentParty = _state.value.party
+                        if (currentParty != null) {
+                            val currentStatus = currentParty.presence[currentParty.memberId]?.status ?: PartyMemberStatus.Online
+                            sendPresenceNow(currentParty, currentStatus)
+                        }
                         val stream = _sharedStream.value
                         if (currentParty?.isHost == true && currentParty.sharing && stream != null) {
                             broadcastStream(stream)
@@ -356,7 +362,39 @@ object PartyRepository {
                 }
                 "presence" -> {
                     val p = runCatching { partyJson.decodeFromJsonElement(PartyPresence.serializer(), payload) }.getOrNull() ?: return@launch
+                    val wasKnownPresence = party.presence.containsKey(p.memberId)
+                    val isKnownMember = party.members.any { it.id == p.memberId }
                     _state.update { it.copy(party = party.copy(presence = party.presence + (p.memberId to p))) }
+                    if (p.memberId != party.memberId && !wasKnownPresence) {
+                        val myStatus = party.presence[party.memberId]?.status ?: PartyMemberStatus.Online
+                        sendPresenceNow(party, myStatus)
+                    }
+                    if (p.memberId != party.memberId && !isKnownMember) {
+                        runCatching {
+                            val snap = PartyApi.heartbeat(party.id, currentIdentity().deviceId, currentAccessToken())
+                            if (snap.error.isNullOrBlank()) {
+                                applySnapshot(snap, isHostOverride = party.isHost)
+                            }
+                        }
+                    }
+                }
+                "leave" -> {
+                    val leftId = payload["member_id"]?.toString()?.trim('"') ?: return@launch
+                    if (leftId != party.memberId) {
+                        val leftName = party.members.firstOrNull { it.id == leftId }?.displayName
+                        _state.update { st ->
+                            val current = st.party ?: return@update st
+                            st.copy(
+                                party = current.copy(
+                                    members = current.members.filterNot { it.id == leftId },
+                                    presence = current.presence - leftId,
+                                )
+                            )
+                        }
+                        if (!leftName.isNullOrBlank()) {
+                            _events.tryEmit(PartyEvent.MemberLeft(leftName))
+                        }
+                    }
                 }
                 "host_only" -> {
                     val ho = payload["host_only"]?.toString()?.toBooleanStrictOrNull() ?: return@launch
@@ -387,6 +425,13 @@ object PartyRepository {
         val media = snap.media ?: PartyMedia(type = "movie", metaId = "party", metaType = "movie", title = "Watch Party")
         val isHost = isHostOverride ?: (snap.hostMemberId == snap.memberId)
         val prevMembers = _state.value.party?.members.orEmpty().map { it.id }.toSet()
+        val existingPresence = _state.value.party?.presence.orEmpty()
+        val selfPresence = existingPresence[snap.memberId] ?: PartyPresence(
+            memberId = snap.memberId,
+            mediaKey = media.key,
+            status = PartyMemberStatus.Online,
+            updatedAt = clock.nowMs(),
+        )
         val active = ActiveParty(
             id = snap.partyId,
             code = snap.code,
@@ -395,12 +440,12 @@ object PartyRepository {
             isHost = isHost,
             hostOnly = snap.hostOnly,
             sharing = snap.stream != null || isHost,
-            connected = true,
+            connected = _state.value.party?.connected ?: true,
             hostAddress = "",
             port = 0,
             media = media,
             members = snap.members,
-            presence = _state.value.party?.presence.orEmpty(),
+            presence = existingPresence + (snap.memberId to selfPresence),
             maxMembers = snap.maxMembers,
         )
         _state.update { it.copy(party = active, busy = false, error = null) }
@@ -436,12 +481,29 @@ object PartyRepository {
         }
     }
 
+    private fun sendPresenceNow(party: ActiveParty, status: PartyMemberStatus, gapMs: Long = 0L) {
+        val presence = PartyPresence(
+            memberId = party.memberId,
+            mediaKey = party.media.key,
+            status = status,
+            gapMs = gapMs,
+            updatedAt = clock.nowMs(),
+        )
+        _state.update { st ->
+            val current = st.party ?: return@update st
+            st.copy(party = current.copy(presence = current.presence + (party.memberId to presence)))
+        }
+        channel?.send("presence", partyJson.encodeToJsonElement(presence).jsonObject)
+    }
+
     private fun startHeartbeatLoop() {
         heartbeatJob?.cancel()
         heartbeatJob = scope.launch {
             while (isActive) {
-                delay(15_000L)
+                delay(10_000L)
                 val party = _state.value.party ?: break
+                val currentStatus = party.presence[party.memberId]?.status ?: PartyMemberStatus.Online
+                sendPresenceNow(party, currentStatus)
                 val token = currentAccessToken()
                 runCatching {
                     val snap = PartyApi.heartbeat(party.id, currentIdentity().deviceId, token)

@@ -130,6 +130,8 @@ object PartyVoice {
 
     private var activePartyId: String? = null
     private var activeMemberId: String? = null
+    private var userDisabledForPartyId: String? = null
+    private var autoEnabledForPartyId: String? = null
     private var voiceSeq = 0L
     private var hangoverLeft = 0
     private var speakingDecayJob: Job? = null
@@ -152,6 +154,8 @@ object PartyVoice {
     fun setPermissionRequester(requester: (() -> Unit)?) {
         permissionRequester = requester
     }
+
+    fun hasPermissionRequester(): Boolean = permissionRequester != null
 
     fun onPermissionResult(granted: Boolean) {
         val cb = pendingCallback
@@ -181,6 +185,10 @@ object PartyVoice {
     }
 
     fun startSession(partyId: String, memberId: String) {
+        if (activePartyId != partyId) {
+            userDisabledForPartyId = null
+            autoEnabledForPartyId = null
+        }
         activePartyId = partyId
         activeMemberId = memberId
         voiceSeq = 0L
@@ -200,18 +208,43 @@ object PartyVoice {
         speakingDecayJob = null
         activePartyId = null
         activeMemberId = null
+        userDisabledForPartyId = null
+        autoEnabledForPartyId = null
         mixer.clear()
         speakerMarks.clear()
         _state.update { it.copy(micEnabled = false, speakingMemberIds = emptySet()) }
     }
 
+    fun enableByDefault() {
+        val partyId = activePartyId ?: return
+        if (_state.value.micEnabled || userDisabledForPartyId == partyId || autoEnabledForPartyId == partyId) return
+        if (hasPermission()) {
+            autoEnabledForPartyId = partyId
+            enableMicInternal()
+        } else {
+            requestPermission { granted ->
+                scope.launch {
+                    if (granted && activePartyId == partyId && userDisabledForPartyId != partyId) {
+                        autoEnabledForPartyId = partyId
+                        _state.update { it.copy(permissionDenied = false) }
+                        enableMicInternal()
+                    } else if (!granted) {
+                        _state.update { it.copy(permissionDenied = true, micEnabled = false) }
+                    }
+                }
+            }
+        }
+    }
+
     fun toggleMic() {
-        if (activePartyId == null) return
+        val partyId = activePartyId ?: return
         if (_state.value.micEnabled) {
+            userDisabledForPartyId = partyId
             stopCapture()
             _state.update { it.copy(micEnabled = false) }
             return
         }
+        userDisabledForPartyId = null
         if (hasPermission()) {
             enableMicInternal()
         } else {

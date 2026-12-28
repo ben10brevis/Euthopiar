@@ -1,8 +1,11 @@
 package com.euthopiar.ui.party
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,10 +59,61 @@ fun PartyPanelDialog(
     val videoState by PartyVideo.state.collectAsStateWithLifecycle()
     val chatState by PartyChat.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) {
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        PartyVoice.onPermissionResult(granted)
+    }
+
+    val camPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        PartyVideo.onPermissionResult(granted)
+    }
+
+    val mediaPermissionsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { results ->
+        val micGranted = results[Manifest.permission.RECORD_AUDIO] == true || PartyVoice.hasPermission()
+        val camGranted = results[Manifest.permission.CAMERA] == true || PartyVideo.hasPermission()
+        PartyVoice.onPermissionResult(micGranted)
+        PartyVideo.onPermissionResult(camGranted)
+        if (micGranted) PartyVoice.enableByDefault()
+        if (camGranted) PartyVideo.enableByDefault()
+    }
+
+    DisposableEffect(context) {
         PartyRepository.initialize(context)
+        val installedVoiceRequester = !PartyVoice.hasPermissionRequester()
+        val installedVideoRequester = !PartyVideo.hasPermissionRequester()
+        PartyVoice.initialize(
+            context,
+            if (installedVoiceRequester) ({ micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) else null,
+        )
+        PartyVideo.initialize(
+            context,
+            if (installedVideoRequester) ({ camPermissionLauncher.launch(Manifest.permission.CAMERA) }) else null,
+        )
         if (partyState.party == null) {
             PartyRepository.startDiscovery()
+        }
+        onDispose {
+            if (installedVoiceRequester) PartyVoice.setPermissionRequester(null)
+            if (installedVideoRequester) PartyVideo.setPermissionRequester(null)
+        }
+    }
+
+    LaunchedEffect(partyState.party?.id, videoState.supported) {
+        val active = partyState.party ?: return@LaunchedEffect
+        val missing = buildList {
+            if (!PartyVoice.hasPermission()) add(Manifest.permission.RECORD_AUDIO)
+            if (videoState.supported && !PartyVideo.hasPermission()) add(Manifest.permission.CAMERA)
+        }
+        if (missing.isNotEmpty()) {
+            mediaPermissionsLauncher.launch(missing.toTypedArray())
+        } else {
+            PartyVoice.enableByDefault()
+            if (videoState.supported) PartyVideo.enableByDefault()
         }
     }
 
@@ -115,6 +169,13 @@ fun PartyPanelDialog(
                             voiceState = voiceState,
                             videoState = videoState,
                             chatState = chatState,
+                            onRequestMediaPermissions = {
+                                val perms = buildList {
+                                    add(Manifest.permission.RECORD_AUDIO)
+                                    if (videoState.supported) add(Manifest.permission.CAMERA)
+                                }
+                                mediaPermissionsLauncher.launch(perms.toTypedArray())
+                            },
                             onDismiss = onDismiss,
                         )
                     }
@@ -294,6 +355,7 @@ private fun PartyActiveRoomContent(
     voiceState: PartyVoiceUiState,
     videoState: PartyVideoUiState,
     chatState: PartyChatUiState,
+    onRequestMediaPermissions: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -401,6 +463,37 @@ private fun PartyActiveRoomContent(
 
     Spacer(Modifier.height(12.dp))
 
+    if (voiceState.permissionDenied || (videoState.supported && videoState.permissionDenied)) {
+        Surface(
+            color = Color(0xFFF59E0B).copy(alpha = 0.16f),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onRequestMediaPermissions),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Mic or Camera permission denied. Tap to allow.",
+                    color = Color(0xFFFDE68A),
+                    fontSize = 11.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Allow",
+                    color = Color(0xFFFBBF24),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+
     if (party.isHost) {
         Row(
             modifier = Modifier
@@ -478,11 +571,32 @@ private fun PartyActiveRoomContent(
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                         )
+                        val isOnline = member.id == party.memberId || presence != null
                         val statusLabel = buildString {
                             if (isMemberHost) append("Host • ")
-                            append(presence?.status?.name ?: "Online")
+                            when {
+                                presence != null -> append(presence.status.name)
+                                member.id == party.memberId -> append("Online")
+                                party.connected -> append("Connecting...")
+                                else -> append("Offline")
+                            }
                         }
-                        Text(statusLabel, color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            isOnline -> Color(0xFF22C55E)
+                                            party.connected -> Color(0xFFF59E0B)
+                                            else -> Color(0xFFEF4444)
+                                        },
+                                    ),
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(statusLabel, color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+                        }
                     }
                     if (party.isHost && !isMemberHost) {
                         IconButton(onClick = { PartyRepository.removeMember(member.id) }) {

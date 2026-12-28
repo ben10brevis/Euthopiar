@@ -45,6 +45,17 @@ fun PartyPlayerSyncEffect(
         PartyVideo.onPermissionResult(granted)
     }
 
+    val mediaPermissionsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { results ->
+        val micGranted = results[Manifest.permission.RECORD_AUDIO] == true || PartyVoice.hasPermission()
+        val camGranted = results[Manifest.permission.CAMERA] == true || PartyVideo.hasPermission()
+        PartyVoice.onPermissionResult(micGranted)
+        PartyVideo.onPermissionResult(camGranted)
+        if (micGranted) PartyVoice.enableByDefault()
+        if (camGranted) PartyVideo.enableByDefault()
+    }
+
     DisposableEffect(context) {
         PartyRepository.initialize(context)
         PartyVoice.initialize(context) { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
@@ -52,6 +63,21 @@ fun PartyPlayerSyncEffect(
         onDispose {
             PartyVoice.setPermissionRequester(null)
             PartyVideo.setPermissionRequester(null)
+        }
+    }
+
+    val videoState by PartyVideo.state.collectAsStateWithLifecycle()
+    LaunchedEffect(party?.id, videoState.supported) {
+        if (party == null) return@LaunchedEffect
+        val missing = buildList {
+            if (!PartyVoice.hasPermission()) add(Manifest.permission.RECORD_AUDIO)
+            if (videoState.supported && !PartyVideo.hasPermission()) add(Manifest.permission.CAMERA)
+        }
+        if (missing.isNotEmpty()) {
+            mediaPermissionsLauncher.launch(missing.toTypedArray())
+        } else {
+            PartyVoice.enableByDefault()
+            if (videoState.supported) PartyVideo.enableByDefault()
         }
     }
 
